@@ -9,9 +9,9 @@ window.DrCharts=(()=>{
  function text(svg,x,y,value,attrs={}){svg.append(el('text',{x,y,...attrs},String(value)))}
  function line(svg,x1,y1,x2,y2,color=grey){svg.append(el('line',{x1,y1,x2,y2,stroke:color,'stroke-width':2}))}
  function fmt(n){return new Intl.NumberFormat('sk-SK',{maximumFractionDigits:1}).format(n)}
- function render(root,head,d){root.replaceChildren();head.replaceChildren();if(!d){root.append(html('p','Analýza sa zobrazí po prvej stope.'));return}
+ function render(root,head,d){root.replaceChildren();head.replaceChildren();if(!d){root.append(html('p','Údaje sa nepodarilo načítať.'));return}
  const affected=new Set(d.records.map(r=>r.entity)), inv=d.inventory, total=d.daily.reduce((a,b)=>a+b.count,0);
- const metrics=[['Stopy',d.history.length],[d.unit,d.records.length],['Dotknuté položky',affected.size]];
+ const metrics=[[d.unit,d.records.length],['Dotknuté položky',affected.size]];if(d.history.length)metrics.unshift(['Stopy',d.history.length]);
  if(inv.length)metrics.push(['Podiel v evidencii',fmt(inv.filter(x=>affected.has(x[d.inventory_key])).length/inv.length*100)+' %']);
  metrics.forEach(([label,value])=>{const p=html('p');p.append(html('strong',String(value)),html('span',label));head.append(p)});
  // Small multiples give each long hypothesis its own label and avoid colliding line ends.

@@ -133,7 +133,7 @@ def test_all_situations_every_step_and_source_gate():
 def test_markdown_without_suspects():
     data = investigate('hero_dsl')
     data['suspects'] = []
-    assert '## Dôkazy' in markdown(data)
+    assert '## Najsilnejšie dôkazy' in markdown(data)
 
 
 @pytest.mark.parametrize('translated', [True, False])
@@ -147,6 +147,8 @@ def test_second_cause_in_api_and_markdown(monkeypatch, translated):
     eng = Engine(ds)
     raw = build_report(eng, eng.run())['second_cause']
     monkeypatch.setattr(api, 'dataset', lambda *args: ds)
+    api._investigate_cached.cache_clear()  # the patched dataset must not reuse cached results
+    monkeypatch.setattr(api, '_investigate_cached', api._investigate_cached.__wrapped__)
     obs = raw['second_evidence'][0]['obs']
     if not translated:
         monkeypatch.delitem(sk.NAMES, raw['id'])
@@ -220,14 +222,14 @@ for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.r
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
 if(elements.situations.children[0].children[1].children.length!==input.items.length) throw Error('Missing incident rows');
-if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==3 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
+if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==1 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
 
-if(elements.totals.children[1].children[0].textContent!=='0 z 9 vyšetrených') throw Error('Incorrect initial investigation count');
-for(const panel of elements.totals.children.slice(2)) if(panel.children[1].children.length!==3) throw Error('Missing equal KPI values');
+if(elements.totals.children[1].children[0].textContent!=='0') throw Error('Incorrect initial investigation count');
+if(elements.totals.children[2].children[0].textContent!=='9') throw Error('Incorrect location count');
 const chart=elements['overview-chart'].children[0];
-if(!chart.children[1].textContent.includes('os Y:') || chart.children[2].children.some(x=>x.textContent==='Začiatok dát')) throw Error('Incorrect chart labels');
+if(!chart.children[1].textContent.includes('datasete')) throw Error('Incorrect chart labels');
 DrOverview.render(input.items,{[input.items[0].id]:'proven',[input.items[1].id]:'unproven'}, {type:'all'}, {},()=>{});
-if(elements.totals.children[1].children[0].textContent!=='2 z 9 vyšetrených' || !elements.totals.children[1].children[1].textContent.includes('Potvrdené: 1 · nepotvrdené: 1')) throw Error('Incorrect investigation results');
+if(elements.totals.children[1].children[0].textContent!=='2' || !elements.totals.children[1].children[2].textContent.includes('1 potvrdených · 1 nepotvrdených')) throw Error('Incorrect investigation results');
 
 for (const [key,expected] of Object.entries({line:['linka','linky','liniek'],cell:['bunka','bunky','buniek'],customer:['zákazník','zákazníci','zákazníkov'],complaint:['sťažnosť','sťažnosti','sťažností'],measurement:['hodina-meranie','hodiny-merania','hodín-meraní'],departure:['odchod','odchody','odchodov']})) for (const [n,i] of [[0,2],[1,0],[2,1],[3,1],[4,1],[5,2],[21,2]]) if(DrOverview.unit(n,key)!==expected[i]) throw Error('Wrong plural '+key);
 DrCharts.render(new Element('div'),new Element('div'),input.data);
@@ -241,13 +243,8 @@ if(!elements['country-map'].children.length||!elements.map.children.length||!ele
 def test_data_exploration_source_gate_and_filtering():
     from web.data import explore
     listing = explore('a7', before=True)['tables']
-    assert listing and not any(t['available'] for t in listing)
-    with pytest.raises(ValueError):
-        explore('a7', before=True, table=listing[0]['id'])
-    listing = explore('a7', 0)['tables']
-    locked = next(t for t in listing if not t['available'])
-    with pytest.raises(ValueError):
-        explore('a7', 0, table=locked['id'])
+    assert listing and all(t['available'] and not t['used'] for t in listing)
+    assert all(explore('a7', before=True, table=t['id'])['columns'] for t in listing)
     data = explore('a7', 0, table='inventory')
     assert data['total'] > 25 and len(data['rows']) == 25
     choice = data['choices']['street'][0]
@@ -293,10 +290,10 @@ DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if
 
 def test_static_colours_use_brand_neutrals_and_labelled_status_only():
     import re
-    brand = {'e20074', '8f004a', 'f58abd'}
+    brand = {'e20074', '8f004a', 'f58abd', 'fce4f0'}
     status = {'956000', '247044'}
     for file in STATIC.rglob('*'):
-        if file.suffix not in {'.css', '.js', '.html', '.svg'}:
+        if file.suffix not in {'.css', '.js', '.html', '.svg'} or 'vendor' in file.parts:  # third-party code
             continue
         text = file.read_text()
         for match in re.finditer(r'#[0-9a-fA-F]{3,8}\b', text):
@@ -318,7 +315,7 @@ def test_dashboard_brand_navigation_and_regions():
     css = (STATIC / 'style.css').read_text()
     script = (STATIC / 'app.js').read_text()
     regions = json.loads((STATIC / 'sk-regions.json').read_text())
-    assert PRODUCT_NAME == 'ALIBI'
+    assert PRODUCT_NAME == 'NODUS'
     assert 'id="more" hidden' in page
     assert "showScreen('start')" in script
     assert 'id="overview-title"' in page
@@ -341,8 +338,7 @@ def test_prediction_backtests_and_source_gates():
     assert not result['onset']['available']
     assert result['onset']['backtest']['model_mae'] == 10.71
     mobile = prediction(investigate_situation('c9', 999))['counts']
-    assert not mobile['available'] and mobile['estimate'] is None
-    assert mobile['backtest']['week_mae'] == 5.85
+    assert not mobile['available'] and 'chýbajú dni' in mobile['reason']
     assert not prediction(investigate_situation('e8', 999))['counts']['available']
     for source in ('line', 'env'):
         assert 'backtest' not in prediction(investigate_situation('a7', 999, [source]))['onset']
@@ -355,7 +351,7 @@ def test_prediction_rolling_no_future_leakage_and_missing_days():
     first = date(2026, 1, 1)
     daily = [{'date': str(first + timedelta(days=i)), 'count': i % 4} for i in range(30) if i != 5]
     result = counts(daily)
-    assert result['backtest']['n'] == 23  # the missing calendar day is zero
+    assert not result['available'] and 'chýbajú dni' in result['reason']
     rows = [{'date': str(first + timedelta(days=i)), 'sunset': 1000 + (i % 3)*40,
              'onset': 1020 + (i % 3)*40} for i in range(21)]
     target = rows[-1]['date']
@@ -386,3 +382,142 @@ def test_dashboard_structure_and_investigation_map():
     assert page.index('id="map"') < page.index('id="timeline"')
     assert 'id="investigation-details"' in page
     assert '>Viac<' not in page
+
+@pytest.mark.parametrize('identifier', ['a7', 'b4', 'c9', 'd2', 'e8', 'f3', 'g6', 'h1', 'j5'])
+def test_all_situations_steps_and_data_invariants(identifier):
+    from drhouse.core.engine import Engine, find_case
+    from web.api import SITUATIONS, dataset, situation_list, symptom_rows
+    from web.data import explore
+    from web.predict import prediction
+    _, _, case, scenario, seed, _, _ = SITUATIONS[identifier]
+    ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed, .9 if scenario == 'noisy' else .3)
+    spec = find_case(ds.case)['symptom']
+    rows = symptom_rows(Engine(ds).ctx)
+    counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
+    expected_daily = [{'date': str(day), 'count': int(n)} for day, n in counts.items()]
+    dashboard = next(x for x in situation_list() if x['id'] == identifier)
+    assert dashboard['records'] == len(rows)
+    assert dashboard['affected'] == rows[spec['entity']].nunique()
+    assert dashboard['daily'] == expected_daily
+    last = investigate_situation(identifier, 999)
+    for step in range(last['max_step'] + 1):
+        state = investigate_situation(identifier, step)
+        assert state['step'] == step
+        assert len(state['history']) == step + 1
+        available = {s['id'] for s in state['sources'] if s['enabled'] and s['consulted']}
+        tables = explore(identifier, step)['tables']
+        for table in tables:
+            if table['available']:
+                assert explore(identifier, step, table=table['id'])['columns']
+        if spec['source'] in available:
+            assert state['daily'] == expected_daily
+            assert len(state['records']) == len(rows)
+            assert len({r['entity'] for r in state['records']}) == dashboard['affected']
+            data = explore(identifier, step, table=spec['table'], scope='symptoms')
+            assert data['total'] == len(rows) and data['daily'] == expected_daily
+        else:
+            assert not state['records'] and not state['daily']
+        assert all(x['llr'] > 0 for x in state['report']['support'])
+        assert state['report']['support'] == sorted(state['report']['support'], key=lambda x: -x['llr'])
+        assert '## Najsilnejšie dôkazy' in markdown(state)
+        prediction(state)
+    for source in last['sources']:
+        off = investigate_situation(identifier, 999, [source['id']])
+        assert not next(s for s in off['sources'] if s['id'] == source['id'])['enabled']
+        assert all(t['available'] and (t['source'] != source['id'] or not t['used']) for t in explore(identifier, 999, [source['id']])['tables'])
+        assert investigate_situation(identifier, 999) == last
+
+
+def test_cached_result_is_isolated():
+    from web.api import _investigate_cached
+    _investigate_cached.cache_clear()
+    first = investigate_situation('a7', 0, [])
+    first['records'].clear()
+    second = investigate_situation('a7', 0, [])
+    assert second['records']
+    assert _investigate_cached.cache_info().hits >= 1
+
+
+def test_screen_fake_dom_smoke():
+    import subprocess
+    from web.api import situation_list
+    from web.data import explore
+    from web.predict import prediction
+    state = investigate_situation('a7', 999)
+    payload = json.dumps({'items': situation_list(), 'state': state,
+                          'tables': explore('a7', 999), 'prediction': prediction(state)})
+    script = r'''
+const fs=require('fs'),vm=require('vm'),data=JSON.parse(fs.readFileSync(0,'utf8'));
+class E {constructor(t){this.tagName=t;this.children=[];this.style={};this.attributes={};this.hidden=true;this.value='3500';this.className='';} append(...a){this.children.push(...a);a.forEach(x=>{if(x&&typeof x==='object')x.parentNode=this})} replaceChildren(...a){this.children=[];this.append(...a)} setAttribute(k,v){this.attributes[k]=v} removeAttribute(k){delete this.attributes[k]} addEventListener(){} click(){if(this.onclick)this.onclick({preventDefault(){}})}}
+const elements={};global.window=global;global.scrollTo=()=>{};global.addEventListener=()=>{};global.location={pathname:'/',search:''};global.history={pushState(){},replaceState(){},back(){}};global.localStorage={getItem(){return null},setItem(){}};global.alert=()=>{};
+global.document={getElementById:id=>elements[id]||(elements[id]=new E('div')),createElement:t=>new E(t),createElementNS:(n,t)=>new E(t),querySelectorAll:()=>[],addEventListener(){}};
+global.fetch=async url=>({ok:true,json:async()=>url.includes('situations')?data.items:url.includes('investigate')?data.state:url.includes('prediction')?data.prediction:url.includes('/api/data')?data.tables:url.includes('regions')?{regions:[]}:{countries:[]},text:async()=>''});
+for(const f of ['overview','data','charts','history','app'])vm.runInThisContext(fs.readFileSync('web/static/'+f+'.js','utf8'));
+(async()=>{await new Promise(r=>setTimeout(r,0));await vm.runInThisContext("state.id='a7';state.step=0;load()");for(const expr of ["renderMap()","renderTimeline()","renderResult()","showScreen('analytics')","openTools()","$('details').onclick()","$('sources-button').onclick()","$('records').onclick()","showReport()","openData()"]){vm.runInThisContext(expr);await new Promise(r=>setTimeout(r,0))}if(!elements.result.children.length)throw Error('result is empty')})().catch(e=>{console.error(e);process.exitCode=1});
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+@pytest.mark.parametrize('case,table,source,series', [
+    ('hero_dsl', 'nms_util', 'nms', 'uplink'),
+    ('cell_gps', 'kpi', 'kpi', 'drop'),
+    ('churn_sms', 'sms_log', 'sms', 'sms_log'),
+])
+def test_chart_series_source_gating_and_values(case, table, source, series):
+    from web.api import dataset
+    d = investigate(case, 999)
+    rows = next(x['rows'] for x in d['chart_series'] if x['id'] == series)
+    frame = dataset(case, 'hidden', 0).tables[table]
+    first = rows[0]
+    if series == 'uplink':
+        expected = frame[frame.time.dt.strftime('%Y-%m-%d') == first['date']].uplink_util_pct.mean()
+    elif series == 'drop':
+        expected = frame[frame.time.dt.hour == first['hour']].drop_rate_pct.mean()
+    else:
+        expected = (frame.time.dt.strftime('%Y-%m-%d') == first['date']).sum()
+    assert first['value'] == pytest.approx(expected)
+    off = investigate(case, 999, [source])
+    assert not any(x['id'] == series for x in off['chart_series'])
+
+
+def test_history_chart_fake_dom():
+    import subprocess
+    payload = json.dumps([investigate(c, 999) for c in ('hero_dsl', 'cell_gps', 'churn_sms')])
+    script = r'''
+const fs=require('fs'),vm=require('vm');
+class E {constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.textContent=''} get lastChild(){return this.children[this.children.length-1]} append(...x){this.children.push(...x)} replaceChildren(...x){this.children=x} setAttribute(k,v){this.attrs[k]=v}}
+global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};global.window=global;
+vm.runInThisContext(fs.readFileSync('web/static/history.js','utf8'));
+const data=JSON.parse(fs.readFileSync(0,'utf8'));let clicked=0;
+for(const d of data){const root=new E('div');DrHistory.render(root,d,()=>clicked++);const walk=n=>{if(n.onclick)n.onclick();n.children.forEach(walk)};walk(root);if(!root.children.length)throw Error('empty')}
+if(clicked<20)throw Error('no drilldowns');
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_all_situations_render_facts_and_every_data_tab_before_investigation():
+    """Exercise the actual DOM renderers with every table and factual analysis."""
+    import subprocess
+    from web.api import SITUATIONS
+    from web.data import explore
+    cases = []
+    for identifier in SITUATIONS:
+        state = investigate_situation(identifier, 999, [])
+        state['suspects'] = []
+        state['history'] = []
+        state['report'] = {'onset': min((r['time'] for r in state['records']), default='')}
+        listing = explore(identifier, before=True)['tables']
+        cases.append({'state': state, 'tables': [{'id': t['id'], 'data': explore(identifier, before=True, table=t['id'])} for t in listing]})
+    script = r'''
+const fs=require('fs'),vm=require('vm'),cases=JSON.parse(fs.readFileSync(0,'utf8'));
+class E {constructor(t){this.tagName=t;this.children=[];this.style={};this.attributes={}} get lastChild(){return this.children[this.children.length-1]} append(...a){this.children.push(...a);a.forEach(x=>{if(x&&typeof x==='object')x.parentNode=this})} replaceChildren(...a){this.children=[];this.append(...a)} setAttribute(k,v){this.attributes[k]=v}}
+global.window=global;global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
+global.DrOverview={unit:()=>'',symptomKey:()=>''};
+for(const f of ['data','charts','history'])vm.runInThisContext(fs.readFileSync('web/static/'+f+'.js','utf8'));
+const raw=['line_stats','nms_util','nms_alarms','city_works','prb_load','oss_alarms','change_log','sms_log','billing_jobs','tariff_notices'];
+function check(root,what){const nodes=[];function walk(n){nodes.push(n);(n.children||[]).forEach(walk)}walk(root);const text=nodes.map(n=>n.textContent||'').join(' ').toLowerCase();if(!nodes.some(n=>['svg','table'].includes(n.tagName)))throw Error(what+' lacks chart/table');if(/zamknut|najprv spustite|po prvej stope/.test(text)||raw.some(x=>text.includes(x)))throw Error(what+' contains unfinished text or raw name: '+text)}
+for(const c of cases){const charts=new E('div'),head=new E('div'),history=new E('div');DrCharts.render(charts,head,c.state);check(charts,'analysis');DrHistory.render(history,c.state,()=>{});check(history,'history');for(const tab of c.tables){const root=new E('div'),m=DrData.create(root,()=>new URLSearchParams(),()=>{});m.state.data=tab.data;m.state.table=tab.id;m.render();check(root,'data tab')}}
+'''
+    result = subprocess.run(['node', '-e', script], input=json.dumps(cases), text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
