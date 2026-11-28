@@ -7,3 +7,5 @@ data/benchmark.log
 data/out/
 *.html
 data/external/
+web/static/logo.png
+!web/static/*.html
