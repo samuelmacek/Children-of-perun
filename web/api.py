@@ -11,6 +11,11 @@ from drhouse.data.generator import GENERATORS, make
 from web import sk
 
 
+UNITS = {'hero_dsl': 'sťažnosti', 'cell_gps': 'hodiny-merania so zhoršením', 'churn_sms': 'odchody'}
+
+def symptom_rows(ctx):
+    return ctx.symptom_rows[ctx.symptom_rows['_in_window']]
+
 # Map positions and scenario settings describe synthetic demonstrations.
 SITUATIONS = {
     'a7': ('Bratislava', 'Večerné výpadky internetu', 'hero_dsl', 'all', 1, 120, 230),
@@ -32,10 +37,10 @@ def situation_list():
         ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
                      0.9 if scenario == 'noisy' else 0.3)
         spec = find_case(ds.case)['symptom']
-        rows = ds.tables[spec['table']]
+        rows = symptom_rows(Engine(ds).ctx)
         counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
         items.append({'id': identifier, 'city': city, 'symptom': symptom, 'x': x, 'y': y,
-                      'records': len(rows), 'affected': int(rows[spec['entity']].nunique()),
+                      'unit': UNITS[case], 'records': len(rows), 'affected': int(rows[spec['entity']].nunique()),
                       'daily': [{'date': str(day), 'count': int(count)} for day, count in counts.items()]})
     return items
 
@@ -107,7 +112,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     inventory = []
     if owner and owner.name in active:
         inventory = ds.tables[invtable].fillna('').astype(str).to_dict('records')
-    symptom = eng.ctx.symptom_rows if spec['source'] in active else ds.tables[spec['table']].iloc[0:0]
+    symptom = symptom_rows(eng.ctx) if spec['source'] in active else ds.tables[spec['table']].iloc[0:0]
     daily = []
     if not symptom.empty:
         counts = symptom.groupby(symptom[spec['time']].dt.strftime('%Y-%m-%d')).size()
@@ -150,7 +155,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
             'report': {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')},
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
-            'daily': daily, 'records': records, 'events': events}
+            'daily': daily, 'records': records, 'events': events, 'unit': UNITS[case]}
 
 
 def markdown(data):

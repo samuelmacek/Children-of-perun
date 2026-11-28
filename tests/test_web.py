@@ -140,14 +140,16 @@ def test_overview_contains_only_symptom_aggregates():
     from web.api import situation_list, dataset, SITUATIONS
     from drhouse.core.engine import find_case
     for item in situation_list():
-        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily'}
+        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily', 'unit'}
         assert set(item['daily'][0]) == {'date', 'count'}
         assert item['records'] == sum(day['count'] for day in item['daily'])
         _, _, case, scenario, seed, _, _ = SITUATIONS[item['id']]
         ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
                      0.9 if scenario == 'noisy' else 0.3)
         spec = find_case(ds.case)['symptom']
-        rows = ds.tables[spec['table']]
+        from drhouse.core.engine import Engine
+        ctx = Engine(ds).ctx
+        rows = ctx.symptom_rows[ctx.symptom_rows['_in_window']]
         assert item['records'] == len(rows)
         assert item['affected'] == rows[spec['entity']].nunique()
         assert not any(word in json.dumps(item).lower() for word in ('truth', 'variant', 'status', 'verdict', 'diagnos'))
@@ -170,6 +172,9 @@ global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};
 for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
+const totalText=elements.totals.children.map(p=>p.children.map(x=>x.textContent).join(' '));
+for(const unit of ['sťažnosti','hodiny-merania so zhoršením','odchody']) { const expected=input.items.filter(x=>x.unit===unit).reduce((n,x)=>n+x.records,0); if(!totalText.includes(expected+' '+unit)) throw Error('Incorrect unit total: '+unit); }
+if(totalText.length!==4 || elements['overview-chart'].children[1].children.length!==3) throw Error('Units mixed in totals or charts');
 DrOverview.render(input.items,{}, {type:input.items[0].symptom,status:'new'}, {value:'affected'},()=>{});
 DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline()');

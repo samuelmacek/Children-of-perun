@@ -48,7 +48,7 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     key = spec['entity']
     shares = {}
     if key in columns and spec['source'] in active:
-        affected = set(ds.tables[spec['table']][key].astype(str))
+        affected = {row['entity'] for row in state['records']}
         for c in choices:
             if c == key: continue
             group = frame.groupby(c)[key].agg(['size', lambda x: x.isin(affected).sum()])
