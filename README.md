@@ -52,5 +52,18 @@ Select **Real incidents (RCAEval)** in the Streamlit sidebar to investigate a ca
 
 RCAEval is distributed under the MIT licence. Cite Pham et al., *RCAEval: A Benchmark for Root Cause Analysis of Microservice Systems with Telemetry Data*, arXiv:2412.17015. [Dataset](https://huggingface.co/datasets/phamquiluan/RCAEval), [paper](https://arxiv.org/abs/2412.17015)
 
+## Real data: Huawei telco alarm storms
+
+With Git installed and the project’s virtual environment activated, download the alarm data and run the benchmark from the project root.
+
+```powershell
+python scripts/download_huawei.py
+python -m drhouse.eval.huawei_bench
+```
+
+Select **Telco alarm storms (Huawei)** in the Streamlit sidebar to investigate a labelled incident. The **Benchmark** tab shows results from `data/huawei_results.csv`.
+
+The adapter uses the `csl_espk` datasets with incident-level root-cause labels. The MIT-licensed gCastle collection for the NeurIPS 2023 CSL competition includes real and simulated telecom alarm data. [Dataset](https://github.com/gcastle-hub/dataset), [competition](https://gcastle-hub.github.io/csl-competition/)
+
 ## Adding a new domain
 Write a new case in the KB YAML (symptom, observations built from existing primitives, hypotheses with `expects`) and supply the data as CSVs plus `meta.json` (see `core/loaders.py`). The engine itself does not change.
