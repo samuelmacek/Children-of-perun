@@ -33,6 +33,10 @@ from typing import Any, Iterable, List, Tuple
 import numpy as np
 import pandas as pd
 
+# sklearn imports required for the source‑model extension
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold, cross_val_predict
+
 from ..core.events import Dataset, Source
 from . import unified
 
@@ -77,6 +81,14 @@ def _source_for(feature: str) -> tuple[str, str, float]:
     return "metrics", "Other KPIs", 0.85
 
 
+def _source_info(sid: str) -> Tuple[str, float]:
+    """Return (title, reliability) for a source id, falling back to generic values."""
+    for _, rule_sid, title, rel in SOURCE_RULES:
+        if rule_sid == sid:
+            return title, rel
+    return sid, 0.85
+
+
 @dataclass
 class Check:
     obs_id: str
@@ -100,6 +112,8 @@ class Model:
     n_train: int
     initial_source: str
     notes: list[str] = field(default_factory=list)
+    # new field – per‑source trained models
+    source_models: dict = field(default_factory=dict)  # sid -> (estimator, [features], [classes])
 
 
 def _numeric_kpis(rec: dict[str, Any]) -> dict[str, float]:
@@ -263,6 +277,68 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
     h0 = _entropy(np.bincount(yi, minlength=len(classes)))
 
     # ------------------------------------------------------------------
+    # 0.  Train per‑source probabilistic models (new requirement)
+    # ------------------------------------------------------------------
+    source_models: dict = {}
+    source_checks: list[Check] = []
+    source_expects: dict[str, dict[str, float]] = {h: {} for h in classes}
+
+    # group columns by source id
+    source_to_cols: dict[str, List[str]] = {}
+    for col in X.columns:
+        sid = _source_for(col)[0]
+        source_to_cols.setdefault(sid, []).append(col)
+
+    for sid, cols in source_to_cols.items():
+        if not cols:
+            continue
+        Xg = X[cols].fillna(-999.0).to_numpy()
+        # minimum number of samples per class
+        class_counts = [np.sum(yi == i) for i in range(len(classes))]
+        n_min = min(class_counts)
+        if n_min < 2:
+            continue
+
+        est = RandomForestClassifier(
+            n_estimators=100,
+            min_samples_leaf=3,
+            random_state=0,
+            n_jobs=1,
+        )
+        cv = StratifiedKFold(min(5, n_min), shuffle=True, random_state=0)
+        oof = cross_val_predict(est, Xg, yi, cv=cv, method="predict_proba")
+        est.fit(Xg, yi)
+        source_models[sid] = (est, cols, list(est.classes_))
+
+        # build checks & expects from OOF predictions
+        for cls_idx, cls in enumerate(est.classes_):
+            pos_k = cls_idx
+            flag = oof[:, pos_k] >= 0.5
+            obs_id = f"{sid}|model_p_{cls}"
+            feature_name = f"model_{sid}_p_{cls}"
+            source_checks.append(
+                Check(
+                    obs_id=obs_id,
+                    feature=feature_name,
+                    op=">=",
+                    threshold=0.5,
+                    scale=0.25,
+                    source=sid,
+                    gain=0.0,
+                )
+            )
+            # expectations per global hypothesis
+            for h_idx, h in enumerate(classes):
+                total_h = (yi == h_idx).sum()
+                if total_h == 0:
+                    p = EXPECT_CLIP[0]
+                else:
+                    cnt = np.logical_and(flag, yi == h_idx).sum()
+                    p = (cnt + 1.0) / (total_h + 2.0)
+                p = float(min(EXPECT_CLIP[1], max(EXPECT_CLIP[0], p)))
+                source_expects[h][obs_id] = p
+
+    # ------------------------------------------------------------------
     # 1.  Quantile‑based candidate checks (existing logic)
     # ------------------------------------------------------------------
     cands: list[Check] = []
@@ -346,7 +422,7 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
         chosen.append(Check(obs_id, feat, ">=", thr, scale, sid, 0.0))
 
     # ------------------------------------------------------------------
-    # 4.  Expectations per hypothesis
+    # 4.  Expectations per hypothesis (existing logic)
     # ------------------------------------------------------------------
     expects: dict[str, dict[str, float]] = {h: {} for h in classes}
     for c in chosen:
@@ -357,6 +433,10 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
             m = ok & (yi == k)
             p = (flag[m].sum() + 1.0) / (m.sum() + 2.0)
             expects[h][c.obs_id] = float(min(EXPECT_CLIP[1], max(EXPECT_CLIP[0], p)))
+
+    # merge source‑model expectations
+    for h in classes:
+        expects[h].update(source_expects[h])
 
     # ------------------------------------------------------------------
     # 5.  Priors
@@ -374,18 +454,50 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
     for c in chosen:
         sid, title, rel = _source_for(c.feature)
         sources[sid] = (title, rel)
+    # ensure source models are represented
+    for sid in source_models:
+        if sid not in sources:
+            sources[sid] = _source_info(sid)
+
     gain_by_src: Counter[str] = Counter()
     for c in chosen:
         gain_by_src[c.source] += c.gain
     # start where an operator would look first: the source with the weakest
     # single signal, so that the engine has to go beyond the first impression
     initial = min(gain_by_src, key=lambda s: (gain_by_src[s], s)) if len(gain_by_src) > 1 else next(iter(gain_by_src))
-    return Model(domain, classes, priors, chosen, expects, sources, freq.most_common(1)[0][0], len(recs), initial)
+
+    # combine source checks with the chosen ones
+    all_checks = chosen + source_checks
+
+    return Model(
+        domain,
+        classes,
+        priors,
+        all_checks,
+        expects,
+        sources,
+        freq.most_common(1)[0][0],
+        len(recs),
+        initial,
+        source_models=source_models,
+    )
 
 
 def load_record(record: dict[str, Any], model: Model) -> tuple[Dataset, dict[str, Any]]:
     """Build a Dataset + case definition for one unified record (labels ignored)."""
     kpis = _numeric_kpis(record)
+
+    # ------------------------------------------------------------------
+    # 0.  Add predictions from per‑source models (new requirement)
+    # ------------------------------------------------------------------
+    for sid, (est, cols, cls_list) in model.source_models.items():
+        x_vals = [kpis.get(c, np.nan) for c in cols]
+        x_arr = np.array([x_vals], dtype=float)
+        x_arr = np.where(np.isnan(x_arr), -999.0, x_arr)
+        probs = est.predict_proba(x_arr)[0]
+        for i, cls in enumerate(cls_list):
+            kpis[f"model_{sid}_p_{cls}"] = float(probs[i])
+
     summary = pd.DataFrame([{"kpi": k, "mean": v} for k, v in kpis.items()])
     if summary.empty:
         summary = pd.DataFrame(columns=["kpi", "mean"])
