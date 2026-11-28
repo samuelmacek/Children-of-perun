@@ -8,7 +8,7 @@ import mimetypes
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from web.api import investigate_situation, situation_list, markdown
+from web.api import abduce_situation, investigate_situation, situation_list, markdown
 from web.data import explore
 from web.branding import PRODUCT_NAME
 
@@ -27,6 +27,10 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/abduce':
+                q = parse_qs(url.query, keep_blank_values=True)
+                data = abduce_situation(q.get('situation', [''])[0], q.get('remove', [None])[0])
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path in ('/api/data', '/api/analyst'):
                 q = parse_qs(url.query, keep_blank_values=True)
                 get = lambda key, default='': q.get(key, [default])[0]

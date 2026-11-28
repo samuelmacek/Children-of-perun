@@ -3,9 +3,13 @@ from __future__ import annotations
 
 from copy import copy, deepcopy
 from functools import lru_cache
+from math import isfinite
+
 import pandas as pd
 
-from drhouse.core.engine import Engine, Investigation
+from drhouse.core.abduction import abduce
+from drhouse.core.bias import anchoring_report
+from drhouse.core.engine import Engine, Investigation, find_case
 from drhouse.core.report import build_report, evidence_matrix
 from drhouse.data.generator import GENERATORS, make
 from web import sk
@@ -32,11 +36,9 @@ SITUATIONS = {
 
 def situation_list():
     # Only the initial symptom table is used: no diagnoses or investigation outcomes.
-    from drhouse.core.engine import find_case
     items = []
     for identifier, (city, symptom, case, scenario, seed, x, y) in SITUATIONS.items():
-        ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
-                     0.9 if scenario == 'noisy' else 0.3)
+        ds = _situation_dataset(case, scenario, seed)
         spec = find_case(ds.case)['symptom']
         rows = symptom_rows(Engine(ds).ctx)
         counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
@@ -63,6 +65,95 @@ def dataset(case, variant, seed, noise=0.3):
     return make(case, mode=variant, seed=seed, noise=noise)
 
 
+def _situation_dataset(case, scenario, seed, variant='hidden'):
+    return dataset(case, 'obvious' if scenario == 'obvious' else variant, int(seed),
+                   0.9 if scenario == 'noisy' else 0.3)
+
+
+def _json_safe(value):
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if hasattr(value, 'item') and not isinstance(value, (str, bytes)):  # numpy scalars -> python
+        value = value.item()
+    if isinstance(value, float) and not isfinite(value):
+        return None
+    return value
+
+
+def _localize_evidence(item, obs, measured):
+    if obs in sk.QUESTIONS:
+        return {**item, 'question': sk.QUESTIONS[obs], 'evidence': sk.evidence(obs, measured)}
+    return item
+
+
+def _anchoring(eng, inv):
+    report = anchoring_report(eng, inv)
+    first, final = report['first_impression'], report['final']
+    for key in ('prior_leader', 'first_impression', 'final'):
+        hid = report[key]
+        report[key] = sk.NAMES.get(hid, eng.hyps[hid]['name'])
+    report['why_changed'] = [_localize_evidence(item, item['obs'], inv.measured[item['obs']])
+                             for item in report['why_changed']]
+    questions = {m.question: sk.QUESTIONS[obs] for obs, m in inv.measured.items() if obs in sk.QUESTIONS}
+    for row in report['ledger']:
+        row['name'] = sk.NAMES.get(row['id'], row['name'])
+        for key in ('support', 'against'):
+            row[key] = [questions.get(question, question) for question in row[key]]
+
+    report['headline'] = {
+        'first_impression': sk.ANCHOR_FIRST.format(name=report['first_impression'], p=inv.rounds[0].posterior[first] * 100),
+        'final_verdict': sk.ANCHOR_FINAL.format(name=report['final'], p=inv.final.posterior[final] * 100),
+        'why': (sk.ANCHOR_CHANGED[len(report['why_changed'])].format(k=len(report['why_changed']))
+                if report['changed'] else sk.ANCHOR_STOOD),
+        'bias_warning': sk.ANCHOR_WARNINGS[report['anchor_risk']],
+    }
+    return _json_safe(report)
+
+
+@lru_cache(maxsize=32)
+def abduce_situation(identifier, remove=None):
+    if identifier not in SITUATIONS:
+        raise ValueError('Unknown situation')
+    _, _, case_id, scenario, seed, _, _ = SITUATIONS[identifier]
+    ds = _situation_dataset(case_id, scenario, seed)
+    case = deepcopy(find_case(ds.case))
+    if remove is None and scenario == 'unknown':
+        remove = ds.truth['cause']
+    if remove is not None:
+        if remove not in case['hypotheses']:
+            raise ValueError('Unknown hypothesis')
+        case['hypotheses'].pop(remove)
+    res = abduce(ds, case, force=False)
+
+    def summary(item):
+        return {'verdict_name': sk.NAMES.get(item['verdict'], item['verdict_name']),
+                'status': item['status'], 'confidence': item['confidence']}
+
+    proposals = []
+    if res.get('proposals'):
+        eng = Engine(ds, case)
+        # The core returns question text without the observation ID used by sk.evidence.
+        observations = {spec['question']: obs for obs, spec in eng.obs_defs.items()}
+        for item in res['proposals']:
+            proposal = {'name': sk.NAMES.get(item['id'], item['name']), 'posterior': item['posterior']}
+            for key in ('confirmed_by', 'refuted_by'):
+                proposal[key] = []
+                for finding in item[key]:
+                    obs = observations.get(finding['question'])
+                    text = {k: finding[k] for k in ('question', 'evidence')}
+                    measured = eng.measure(obs) if obs in sk.QUESTIONS else None
+                    proposal[key].append(_localize_evidence(text, obs, measured))
+            proposals.append(proposal)
+
+    return _json_safe({'triggered': res['triggered'], 'before': summary(res['before']),
+                       'after': summary(res.get('after', res['before'])), 'adopted': res.get('adopted'),
+                       'proposals': proposals, 'llm_error': res.get('llm_error')})
+
+
 def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, situation='all'):
     if case not in GENERATORS:
         raise ValueError('Unknown case')
@@ -70,8 +161,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         raise ValueError('Unknown variant')
     if situation not in ('all', 'obvious', 'missing', 'interrupt', 'unknown', 'noisy'):
         raise ValueError('Unknown situation')
-    variant = 'obvious' if situation == 'obvious' else variant
-    original = dataset(case, variant, int(seed), 0.9 if situation == 'noisy' else 0.3)
+    original = _situation_dataset(case, situation, seed, variant)
     if situation == 'missing':
         disabled = (*disabled, {'hero_dsl':'line', 'cell_gps':'oss', 'churn_sms':'sms'}[case])
     disabled = set(disabled)
@@ -81,7 +171,6 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     ds.sources = {k: v for k, v in original.sources.items() if k not in disabled}
     ds.tables = dict(original.tables)
     # Context must not infer symptoms from a source that has been switched off.
-    from drhouse.core.engine import find_case
     spec = find_case(ds.case)['symptom']
     if spec['source'] in disabled:
         ds.tables[spec['table']] = ds.tables[spec['table']].iloc[0:0].copy()
@@ -91,7 +180,8 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         case_spec['hypotheses'].pop(original.truth['cause'], None)
     eng = Engine(ds, case_spec)
     full = eng.run()
-    n = max(0, min(int(step), len(full.rounds) - 1))
+    step = int(step)
+    n = max(0, min(step, len(full.rounds) - 1))
     rounds = full.rounds[:n + 1]
     measured_ids = {o for r in rounds for o in r.new_obs}
     inv = Investigation(full.case_id, full.case, full.ctx,
@@ -145,13 +235,14 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     rep['verdict_name'] = sk.NAMES.get(inv.verdict, rep['verdict_name'])
     rep['rejected'] = []
     report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')}
+    report['anchoring'] = (_anchoring(eng, inv)
+                           if step >= 0 and any(m.result.value is not None for m in inv.measured.values())
+                           else None)
     if second := rep.get('second_cause'):
         second = {**second, 'name': sk.NAMES.get(second['id'], second['name'])}
         for key in ('leader_evidence', 'second_evidence'):
             second[key] = [
-                {**item, 'question': sk.QUESTIONS[item['obs']],
-                 'evidence': sk.evidence(item['obs'], inv.measured[item['obs']])}
-                if item['obs'] in sk.QUESTIONS else item
+                _localize_evidence(item, item['obs'], inv.measured[item['obs']])
                 for item in second[key]
             ]
         report['second_cause'] = second
