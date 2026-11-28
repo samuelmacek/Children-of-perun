@@ -35,17 +35,20 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == '/api/data':
                     data = explore(identifier, get('step', '0'), disabled, get('table') or None,
                                    get('search'), get('column'), get('value'), get('sort'),
-                                   get('direction'), get('page', '0'), get('before') == '1')
+                                   get('direction'), get('page', '0'), get('before') == '1', get('scope'), get('group_column'), get('group_value'))
                 else:
                     state = investigate_situation(identifier, get('step', '0'), disabled)
                     if get('before') == '1' or any(not s['consulted'] or not s['enabled'] for s in state['sources']):
                         raise ValueError('Sources unavailable')
                     data = json.loads((Path(__file__).parent / 'analyst.json').read_text())[identifier]
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
-            elif url.path in ('/api/investigate', '/api/report'):
+            elif url.path in ('/api/investigate', '/api/report', '/api/prediction'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
-                if url.path == '/api/report':
+                if url.path == '/api/prediction':
+                    from web.predict import prediction
+                    body = json.dumps(prediction(data), ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+                elif url.path == '/api/report':
                     body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
                 else:
                     body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'

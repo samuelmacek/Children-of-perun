@@ -146,17 +146,24 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         values = measurement.result.details.get('series', {})
         series = [{'date': d, 'onset': float(o), 'sunset': float(s)}
                   for d, o, s in zip(values.get('date', []), values.get('onset', []), values.get('m', []))]
+    sunsets = []
+    if case == 'hero_dsl' and {'line', 'env'} <= active:
+        for _, row in ds.tables['sun'].iterrows():
+            hour, minute = str(row['sunset']).split(':')
+            sunsets.append({'date': str(row['date'])[:10], 'sunset': int(hour) * 60 + int(minute)})
     history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
                 'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
                 'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured]}
                for i, r in enumerate(rounds)]
-    return {'history': history, 'sunset_series': series, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
+    return {'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
             'report': {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')},
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
-            'daily': daily, 'records': records, 'events': events, 'unit': UNITS[case]}
+            'daily': daily, 'records': records, 'events': events, 'unit': UNITS[case],
+            'symptom_table': spec['table'], 'symptom_entity': spec['entity'],
+            'event_tables': [{'table': table, 'source': sk.SOURCES[src.name]} for table in ds.meta.get('timeline', {}) if table != spec['table'] and (src := original.source_of(table)) and src.name in active]}
 
 
 def markdown(data):

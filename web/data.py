@@ -6,7 +6,7 @@ from drhouse.core.engine import find_case
 from web.api import SITUATIONS, dataset, investigate_situation
 
 
-def explore(identifier, step=0, disabled=None, table=None, search='', column='', value='', sort='', direction='', page=0, before=False):
+def explore(identifier, step=0, disabled=None, table=None, search='', column='', value='', sort='', direction='', page=0, before=False, scope='', group_column='', group_value=''):
     if identifier not in SITUATIONS:
         raise ValueError('Unknown situation')
     _, _, case, scenario, seed, _, _ = SITUATIONS[identifier]
@@ -22,6 +22,20 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     if not entry or not entry['available']:
         raise ValueError('Table unavailable')
     frame = ds.tables[table].copy()
+    spec = find_case(ds.case)['symptom']
+    if scope == 'symptoms':
+        if table != spec['table']:
+            raise ValueError('Invalid symptom table')
+        from drhouse.core.engine import Engine
+        from web.api import symptom_rows
+        frame = symptom_rows(Engine(ds).ctx).copy()
+        if group_column:
+            invspec = find_case(ds.case).get('inventory', {})
+            inventory = ds.tables[invspec['table']]
+            if group_column not in inventory.columns or invspec['key'] not in inventory.columns:
+                raise ValueError('Invalid group')
+            ids = set(inventory.loc[inventory[group_column].astype(str) == group_value, invspec['key']].astype(str))
+            frame = frame[frame[spec['entity']].astype(str).isin(ids)]
     frame = frame.loc[:, [c for c in frame.columns if not str(c).startswith('_')]]
     columns = list(frame.columns)
     if column and column not in columns or sort and sort not in columns:
