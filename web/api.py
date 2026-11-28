@@ -331,7 +331,10 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                 chart_series.append({'id': name, 'table': name, 'rows': [{'date': str(day), 'value': int(v)} for day, v in values.items()]})
     history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
                 'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
-                'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured]}
+                'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured],
+                # why the engine picks the next source: expected information gain of each candidate
+                'choice': [{'title': sk.SOURCES.get(k, k), 'gain': round(float(v), 3), 'chosen': k == r.next_source}
+                           for k, v in sorted(r.eig.items(), key=lambda kv: -kv[1]) if isfinite(v)]}
                for i, r in enumerate(rounds)]
     return {'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,

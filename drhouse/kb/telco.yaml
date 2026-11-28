@@ -19,6 +19,13 @@ cases:
       pad: 1h
     inventory: {table: inventory, key: line_id}
     initial_sources: [crm]
+    # External Intelligence: the existing `env` source can be filled with REAL data in the
+    # same schema (sunset per day from Astral, hourly weather from Open-Meteo). Observations,
+    # priors and expectations are unchanged - only the data behind them becomes real.
+    external_bindings:
+      - source: env
+        title: "Sun & weather (real: Astral + Open-Meteo)"
+        tables: {sun: astral.sun_table, weather: open_meteo.hourly}
     observations:
       conc_street:
         question: Are the complaining lines concentrated on one street?

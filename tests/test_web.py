@@ -315,7 +315,7 @@ def test_dashboard_brand_navigation_and_regions():
     css = (STATIC / 'style.css').read_text(encoding='utf-8')
     script = (STATIC / 'app.js').read_text(encoding='utf-8')
     regions = json.loads((STATIC / 'sk-regions.json').read_text(encoding='utf-8'))
-    assert PRODUCT_NAME == 'NODUS'
+    assert PRODUCT_NAME == 'NEXUS'
     assert 'id="more" hidden' in page
     assert "showScreen('start')" in script
     assert 'id="overview-title"' in page
@@ -326,7 +326,7 @@ def test_dashboard_brand_navigation_and_regions():
     assert 'drawer' not in page.lower()
     assert all('id="nav-' + x + '"' in page for x in ('start', 'investigation', 'data'))
     for file in list(STATIC.rglob('*.js')) + list(STATIC.rglob('*.html')) + list(STATIC.rglob('*.css')) + list(Path('web').glob('*.py')):
-        assert not any(name in file.read_text(encoding='utf-8') for name in ('Dr. House', 'NEXUS', 'PRAMEŇ'))
+        assert not any(name in file.read_text(encoding='utf-8') for name in ('Dr. House', 'NODUS', 'PRAMEŇ'))
 
 
 def test_prediction_backtests_and_source_gates():

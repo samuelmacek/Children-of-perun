@@ -16,6 +16,12 @@
 .di-note{font-size:0.85rem;color:#555;margin:2px 0;}\
 .di-list{list-style:none;padding-left:0;margin:4px 0;}\
 .di-list li{margin:4px 0;}\
+.di-choice{margin:14px 0;}\
+.di-bar{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(60px,1fr) 52px;gap:10px;align-items:center;font-size:13px;padding:3px 0;}\
+.di-track{height:8px;background:#eee;border-radius:4px;overflow:hidden;}\
+.di-track i{display:block;height:100%;background:#f58abd;}\
+.di-chosen{font-weight:700;}\
+.di-chosen .di-track i{background:#E20074;}\
 .di-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;margin-right:8px;border-radius:3px;}\
 .di-ok{background:#fce4f0;color:#8f004a;}\
 .di-no{background:#eee;color:#555;}\
@@ -110,10 +116,32 @@
         target.appendChild(cont);
     }
 
-    function abduction(target,situationId){
+    // Why the engine chose the next source: bars of expected information gain per candidate.
+    function choice(target,options){
+        if(!target||!options||!options.length) return;
+        var cont=createEl('div','di-choice');
+        cont.appendChild(createEl('strong','','Prečo ďalší zdroj'));
+        cont.appendChild(createEl('div','di-note','Očakávaný informačný prínos pred otvorením zdroja (v bitoch). Vyšší znamená, že viac pomôže rozhodnúť medzi hypotézami.'));
+        var max=Math.max.apply(null,options.map(function(o){return o.gain;}))||1;
+        options.forEach(function(o){
+            var row=createEl('div','di-bar'+(o.chosen?' di-chosen':''));
+            var track=createEl('span','di-track'),fill=createEl('i');
+            fill.style.width=Math.max(2,Math.round(o.gain/max*100))+'%';
+            track.appendChild(fill);
+            row.append(createEl('span','',o.title+(o.chosen?' (vybraný)':'')),track,createEl('span','',o.gain.toFixed(3).replace('.',',')));
+            cont.appendChild(row);
+        });
+        target.appendChild(cont);
+    }
+
+    function abduction(target,situationId,remove){
         if(!target) return;
         var cont=createEl('div','di-container');
 
+        if(remove){
+            cont.appendChild(createEl('div','di-header','Ukážka: čo ak príčinu nepoznáme?'));
+            cont.appendChild(createEl('div','di-note','Z kópie znalostnej bázy sa vymaže vedúca príčina. PERUN navrhne nové hypotézy a otestujú sa na dátach. Skutočný výsledok vyššie sa nemení.'));
+        }
         var btn=createEl('button','di-button','Objednať nový test');
         cont.appendChild(btn);
         var msgArea=createEl('div','di-section');
@@ -128,7 +156,7 @@
             msgArea.textContent='';
             resultArea.textContent='';
 
-            fetch('/api/abduce?situation='+encodeURIComponent(situationId))
+            fetch('/api/abduce?situation='+encodeURIComponent(situationId)+(remove?'&remove='+encodeURIComponent(remove):''))
             .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
             .then(data=>{
                 if(data.llm_error){
@@ -193,5 +221,5 @@
         });
     }
 
-    window.DrInsight={anchoring:anchoring,abduction:abduction};
+    window.DrInsight={anchoring:anchoring,abduction:abduction,choice:choice};
 })();
