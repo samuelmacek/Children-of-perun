@@ -1,4 +1,4 @@
-import copy
+﻿import copy
 
 import pandas as pd
 import pytest

@@ -123,16 +123,21 @@ class Engine:
             missing = [s for s in d["sources"] if s not in self.ds.sources]
             if missing:
                 res = ObsResult(
-                    None, 0.5, f"Source(s) {missing} not available."
+                    None,
+                    0.5,
+                    f"Source(s) {missing} not available."
                 )
             else:
                 try:
                     res = PRIMITIVES[d["primitive"]](self.ctx, **d.get("params", {}))
                 except Exception as e:
+                    # Record the exception text for data‑quality tracking
+                    msg = f"Could not evaluate ({type(e).__name__}: {e})."
+                    self.ds.quality.append(msg)
                     res = ObsResult(
                         None,
                         0.5,
-                        f"Could not evaluate ({type(e).__name__}: {e}).",
+                        msg,
                     )
             self._cache[obs_id] = Measured(
                 obs_id,

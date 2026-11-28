@@ -1,4 +1,24 @@
-# Status: Adam (vetva `engine/perun-v2`)
+﻿# Status: Adam (vetva `engine/accuracy-v3`, z `main` ec616ba)
+
+## Teraz: engine nad datasetom v2.2 (28. 11. ~20:00)
+- **Presnosť naučenej KB, fázy 1+2 (PERUN, 28. 11. ~23:30):** fáza 1 = kontroly s prahmi zo splitov plytkého CART stromu (train) + oprava `osnr` -> zdroj `qot`; fáza 2 = pre každý zdroj RandomForest (train) ako dôkaz: jeho pravdepodobnosti sú odvodené KPI s `table_flag` kontrolami, `expects` z out-of-fold predikcií (StratifiedKFold). Engine/status nezmenené. Nová závislosť `scikit-learn`.
+  Test split (fit train+val, jeden beh): macro top1 80,5 % -> **86,2 %**, diag_wrong 9,6 % -> **1,0 %**, false_alarm 4,8 % -> **0,1 %**, diag_ok 78,3 % -> 78,0 %. Optical top1 71,2 -> 86,5 %, wrong 9,6 -> 0 %; TelecomTS top1 70,7 -> 78,4 %, wrong 8,6 -> 4,0 %. Na val TelecomTS wrong stúpol na 10,1 % – rozdiel val/test sledovať. Horný odhad (čistý RF): optical 100 %, telecomts 78 % na teste.
+- **Pred-freeze opravy z PDF (PERUN, gated, 28. 11. ~22:00):** 1+1b zlyhané pozorovanie = nezistené (do `missing_data`, `ds.quality`, worst-case flip, nikdy „All checks passed“); 2 prázdna/NaN kontrola v `metric_in_windows` -> `None`; 3 DST/offset v `loaders.clean`; 4 `house.accept/verdict` z finálneho statusu, veta o bežnosti, `ACCEPT_POSTERIOR` preč; 6 `confidence_vs_rival` (zapísané v `TEAM.md`); regresné testy `tests/test_engine_regressions.py`. Brána: testy bez nových pádov a bez úbytku testov, syntetický sweep 0 zmien, reálne val: undet/diag_wrong bez zmeny. PERUN dvakrát zmazal celé testovacie súbory – obnovené (`ac5b275`). `web/sk.py` (Patrik): doplnené preklady nových dôvodov.
+- **Nové:** `drhouse/data/unified_kb.py` – KB naučená len z `train` splitu (KPI prahy cez informačný zisk, `expects` = vyhladené P(kontrola | trieda), priory stiahnuté k uniformnému). `drhouse/eval/unified_bench.py` – benchmark po splitoch s baseline majority / prior-only / first impression. `tests/test_unified_kb.py`. `drhouse/kb/` ani priory nemenené.
+- **Zmena kontraktu `investigation_status` (Patrik, prosím pozri):** platná jednopríčinová diagnóza už nie je zhodená na `UNDETERMINED`, keď je druhá príčina iba podozrivá (nezávislosť nesplnená); `second_cause` sa priloží, status ostane `DIAGNOSED`. Huawei (n=211): diag_ok 10,9 % → 29,9 %, diag_wrong 2,4 % bez zmeny. Overlap bench `--held-out`: bez zmeny (0 wrong_single, 0 false_multiple). Test `tests/test_overlap.py` upravený.
+- **Čísla, `unified_bench`, test split (fit train+val, jeden beh, neladené na teste):**
+
+| doména | n | top1 | diag_ok | diag_wrong | first_imp | majority |
+|---|---|---|---|---|---|---|
+| telecomts (13 tried) | 324 | 70,7 % | 65,7 % | 8,6 % | 54,0 % | 40,7 % |
+| optical | 52 | 71,2 % | 67,3 % | 9,6 % | 40,4 % | 50,0 % |
+| optical_soft | 29 | 100 % | 100 % | 0 % | 69,0 % | 48,3 % |
+| cisco_telemetry | 5 | 80 % | 80 % | 20 % | 80 % | 20 % |
+| **macro** | 410 | **80,5 %** | 78,3 % | 9,6 % | 60,8 % | 39,8 % |
+
+- Na `val` (fit train): macro top1 85,9 %, diag_wrong 1,6 %. Test je horší hlavne v diag_wrong (optical false alarm 19 %).
+- **Známe limity:** syntetické triedy TelecomTS (buffer_overflow, doppler, faulty_handover, resource_allocation_bug) ~0 %; viac kontrol na triedu (grid na val) zvýšilo zlé diagnózy kvôli korelovaným príznakom (naive Bayes). TelecomTS RSRP je skratka miesta merania (pozri nižšie) – rf_jamming 100 % z nej ťaží. Cisco test má len 5 prípadov.
+- Testy: 435 passed, 4 skipped; 5 × `test_web.py` padá len na chýbajúci Node.js na mojom PC.
 
 ## Hotové
 - **Engine v2** (`drhouse/core/engine.py`, `house.py`, `status.py`, `report.py`): kontrafaktuálny flip-test, jediný zdroj pravdy `house` ↔ `status`, falsifier-safe `early_stop`. Čísla: `docs/engine_perun_eval.md`.

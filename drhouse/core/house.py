@@ -10,9 +10,6 @@ from typing import TYPE_CHECKING, Any, List
 if TYPE_CHECKING:
     from .engine import Engine, Measured
 
-# Lowered to make diagnosis easier on noisy real data while keeping full‑data cases safe.
-ACCEPT_POSTERIOR = 0.75
-
 
 def _yn(p: float) -> str:
     return "YES" if p >= 0.5 else "NO"
@@ -40,7 +37,7 @@ def critique(
         points.append(
             {
                 "kind": "bias",
-                "text": f"'{lh['name']}' leads only because it is common (prior {lh['prior']:.0%}). "
+                "text": f"'{lh['name']}' leads mainly because it is common (prior {lh['prior']:.0%}). "
                 f"On evidence alone, '{eng.hyps[u_leader]['name']}' fits better ({post_u[u_leader]:.0%} vs {post_u[leader]:.0%}).",
             }
         )
