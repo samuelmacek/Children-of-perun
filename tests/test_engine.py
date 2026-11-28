@@ -84,3 +84,70 @@ def test_cause_missing_from_knowledge_base_is_not_claimed(scenario, mode):
     case["hypotheses"].pop(ds.truth["cause"])
     eng = Engine(ds, case)
     assert investigation_status(eng, eng.run())["status"] == "UNDETERMINED"
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+@pytest.mark.parametrize("mode", ["hidden", "obvious"])
+def test_house_and_status_never_contradict(scenario, mode):
+    from drhouse.core.status import evaluate_status
+
+    ds = make(scenario, mode, noise=0.3, seed=17)
+    eng = Engine(ds)
+    inv = eng.run()
+    # Final round critique matches investigation_status
+    final_st = investigation_status(eng, inv)
+    assert inv.final.critique["accept"] == (final_st["status"] == "DIAGNOSED")
+    # Every intermediate round critique matches evaluate_status on that round's sources
+    seen_obs: list[str] = []
+    for r in inv.rounds:
+        seen_obs.extend(r.new_obs)
+        measured_map = {o: inv.measured[o] for o in seen_obs}
+        st_r = evaluate_status(eng, r.posterior, measured_map, set(r.sources), post_u=r.posterior_uniform)
+        assert r.critique["accept"] == (st_r["status"] == "DIAGNOSED")
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+@pytest.mark.parametrize("mode", ["hidden", "obvious"])
+def test_early_stop_preserves_verdict_and_never_exceeds_full_rounds(scenario, mode):
+    ds = make(scenario, mode, noise=0.3, seed=19)
+    inv_full = Engine(ds, early_stop=False).run()
+    inv_es = Engine(ds, early_stop=True).run()
+    assert inv_es.verdict == inv_full.verdict
+    assert len(inv_es.rounds) <= len(inv_full.rounds)
+    if inv_es.early_stopped:
+        assert len(inv_es.rounds) < len(inv_full.rounds)
+        assert inv_es.final.critique["accept"] is True
+
+
+def test_build_report_contract_and_strict_json_serialization():
+    import json
+    from drhouse.core.report import build_report, evidence_matrix, render_text
+
+    ds = make("hero_dsl", "hidden", noise=0.3, seed=11)
+    eng = Engine(ds)
+    inv = eng.run()
+    rep = build_report(eng, inv)
+    for key in ("status", "status_reasons", "missing_data", "verdict", "verdict_name", "raw_margin", "flip_margin", "early_stopped"):
+        assert key in rep
+    # Must serialize cleanly without NaN or Infinity
+    serialized = json.dumps(rep, allow_nan=False)
+    assert '"DIAGNOSED"' in serialized
+    mat = evidence_matrix(eng, inv)
+    assert len(mat) == len(eng.obs_defs)
+    txt = render_text(rep, inv, eng)
+    assert "VERDICT:" in txt and "WHY NOT:" in txt
+
+
+def test_single_hypothesis_status_does_not_crash():
+    from drhouse.core.status import evaluate_status
+
+    ds = make("hero_dsl", "hidden", noise=0.0, seed=5)
+    case = copy.deepcopy(find_case(ds.case))
+    keep = ds.truth["cause"]
+    case["hypotheses"] = {keep: case["hypotheses"][keep]}
+    eng = Engine(ds, case)
+    inv = eng.run()
+    st = evaluate_status(eng, inv.final.posterior, inv.measured, set(inv.final.sources), post_u=inv.final.posterior_uniform)
+    assert st["status"] in ("DIAGNOSED", "UNDETERMINED")
+    assert st["flip_margin"] is None
+

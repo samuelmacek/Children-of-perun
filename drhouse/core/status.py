@@ -1,37 +1,24 @@
-"""Single source of truth: may we claim a cause? Drafted with PERUN, reviewed and measured by the team."""
+"""Status evaluation for a diagnosis.
+
+Implements a rigorous worst‑case log‑LR flip test, open‑set guard,
+and provides a helper evaluate_status for the House critic.
+"""
 from __future__ import annotations
 
-# A missing observation is considered decisive when the leader and a
-# still-plausible rival expect it to differ by at least this much.
-DECISIVE_EXPECTATION_GAP = 0.35
+from math import log, isfinite
+from typing import Any, Dict, Set, List
 
-# Only rivals with at least this posterior mass count as strong rivals.
-RIVAL_POSTERIOR_FLOOR = 0.05
-RIVAL_LIMIT = 2
-
-# Positive support means a positive log likelihood ratio against the
-# posterior-weighted mixture of the other hypotheses.
-POSITIVE_LOG_LR_MIN = 0.0
-
-# Relaxed to 1: full-data cases with a single supporting source should still
-# be diagnosable; the decisive-missing-data rule remains the primary guard.
-MIN_POSITIVE_SUPPORT_SOURCES = 1
-
-# A measurement is a strong absolute contradiction if the leader assigned
-# it at least this probability and the opposite was measured, or vice versa.
-STRONG_EXPECTATION = 0.85
+# ----- configuration constants -------------------------------------------------
+FLIP_SAFETY_BUFFER = 0.25          # required log‑odds margin after worst‑case flips
+MIN_LOG_ODDS_MARGIN = 0.40         # minimal raw log‑odds margin between leader and rival
+KEY_PREDICTION = 0.75              # probability threshold for a “key” prediction
+KEY_PREDICTION_MIN_SHARE = 0.60    # required share of true key predictions
 MIN_CONTRADICTION_CONFIDENCE = 0.55
+STRONG_EXPECTATION = 0.85
+STRONG_CONTRADICTION_LIMIT = 2    # block diagnosis when >= this many strong contradictions
 
-# Require multiple strong contradictions before blocking; a single
-# contradiction (strong or weak) should not by itself prevent a diagnosis.
-STRONG_CONTRADICTION_LIMIT = 2
 
-# Open-set guard: winning against the other hypotheses is not enough. The leader's own
-# key predictions (expects >= KEY_PREDICTION) must mostly have come true, otherwise the
-# real cause may be missing from the knowledge base.
-KEY_PREDICTION = 0.75
-KEY_PREDICTION_MIN_SHARE = 0.6
-
+# ----- helper functions ---------------------------------------------------------
 
 def _source_title(eng, source: str) -> str:
     if source in eng.ds.sources:
@@ -39,189 +26,273 @@ def _source_title(eng, source: str) -> str:
     return source
 
 
-def _strongest_rivals(post: dict[str, float], leader: str) -> list[str]:
+def _strongest_rivals(post: dict[str, float], leader: str, limit: int = 3) -> list[str]:
+    """Return up to `limit` rivals with posterior ≥ 0.03, always include the best rival
+    and, if present, the 'unknown' hypothesis.
+    """
     ranked = sorted(post.items(), key=lambda kv: (-kv[1], kv[0]))
-    rivals = [h for h, p in ranked if h != leader and p >= RIVAL_POSTERIOR_FLOOR]
-    rivals = rivals[:RIVAL_LIMIT]
-    if not rivals:
-        rivals = [h for h, _ in ranked if h != leader][:1]
+    rivals = [h for h, p in ranked if h != leader and p >= 0.03]
+    if len(rivals) < limit:
+        extra = [h for h, _ in ranked if h != leader and h not in rivals][: limit - len(rivals)]
+        rivals.extend(extra)
+    if "unknown" in post and "unknown" != leader and "unknown" not in rivals:
+        rivals.append("unknown")
     return rivals
 
 
-def _max_expectation_gap(eng, leader: str, rivals: list[str], obs_id: str) -> float:
-    if not rivals:
-        return 0.0
-    leader_p = eng.expects(leader, obs_id)
-    return max(abs(leader_p - eng.expects(r, obs_id)) for r in rivals)
+def _obs_weight(
+    eng,
+    obs_def: dict,
+    source_counts: Dict[str, int],
+) -> float:
+    """Placeholder for source‑level tempering weight (currently uniform)."""
+    return 1.0
 
 
-def _single_status(eng, inv) -> dict[str, object]:
-    post = dict(inv.final.posterior)
+def _worst_shift_for_rival(
+    eng,
+    leader: str,
+    rival: str,
+    available_sources: Set[str],
+    measured_map: Dict[str, Any],
+    source_counts: Dict[str, int],
+) -> float:
+    """Sum of worst‑case log‑LR shifts over all *unmeasured* observations whose
+    sources have **not** been collected yet.
+    """
+    total_shift = 0.0
+    eps = 1e-15
+    for obs_id, obs_def in eng.obs_defs.items():
+        # skip if already measured with a concrete result
+        m = measured_map.get(obs_id)
+        if m is not None and m.result.value is not None:
+            continue
+
+        # consider only observations whose sources are not a subset of already
+        # available sources (i.e. still collectible)
+        if set(obs_def.get("sources", [])) <= available_sources:
+            continue
+
+        # reliability of the observation's sources (conservative 0.85 if source was dropped/unavailable)
+        obs_sources = obs_def.get("sources", [])
+        missing_from_ds = [s for s in obs_sources if s not in eng.ds.sources]
+        rel = 0.85 if missing_from_ds else eng.reliability(obs_sources)
+        c_max = min(0.95, 0.5 + 0.45 * rel)
+
+        p_l = c_max * eng.expects(leader, obs_id) + (1 - c_max) * (1 - eng.expects(leader, obs_id))
+        p_r = c_max * eng.expects(rival, obs_id) + (1 - c_max) * (1 - eng.expects(rival, obs_id))
+
+        shift = max(
+            0.0,
+            log(p_r / p_l + eps),
+            log((1 - p_r) / (1 - p_l) + eps),
+        )
+        w = _obs_weight(eng, obs_def, source_counts)
+        total_shift += w * shift
+    return total_shift
+
+
+def evaluate_status(
+    eng,
+    post: dict[str, float],
+    measured_map: dict[str, Any],
+    available_sources: Set[str],
+    post_u: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Core status evaluation used by both the engine and the House critic."""
     if not post:
         return {
             "status": "UNDETERMINED",
             "status_reasons": ["No hypotheses are available."],
             "missing_data": [],
+            "raw_margin": None,
+            "flip_margin": None,
         }
 
     leader = max(post, key=post.get)
     rivals = _strongest_rivals(post, leader)
-    measured = list(inv.measured.values())
 
-    reasons: list[str] = []
-    undetermined = False
-
-    # (a) An unspecified leading cause should not be reported as a diagnosis.
-    if str(leader).lower() == "unknown":
-        undetermined = True
-        reasons.append("The leading conclusion is an unspecified cause.")
-
-    # (b) Decisive missing observations and (missing_data) unavailable sources.
-    available_sources = set(inv.final.sources)
-    missing_rank: dict[str, dict[str, object]] = {}
-    decisive_missing = 0
-
-    for obs_id, obs_def in eng.obs_defs.items():
-        measured_obs = inv.measured.get(obs_id)
-        is_unmeasured = measured_obs is None or measured_obs.result.value is None
-        if not is_unmeasured:
+    # source counts only from measured observations with concrete values
+    source_counts: Dict[str, int] = {}
+    for m in measured_map.values():
+        if m.result.value is None:
             continue
+        for s in m.sources:
+            source_counts[s] = source_counts.get(s, 0) + 1
 
-        gap = _max_expectation_gap(eng, leader, rivals, obs_id)
-        if gap >= DECISIVE_EXPECTATION_GAP:
-            decisive_missing += 1
+    # ---- raw and flip margins -------------------------------------------------
+    raw_margins = []
+    flip_margins = []
+    worst_shifts = []
+    for r in rivals:
+        raw = log((post[leader] + 1e-15) / (post[r] + 1e-15))
+        raw_margins.append(raw)
+        worst_shift = _worst_shift_for_rival(
+            eng,
+            leader,
+            r,
+            available_sources,
+            measured_map,
+            source_counts,
+        )
+        worst_shifts.append(worst_shift)
+        flip_margins.append(raw - worst_shift)
 
-        missing_sources = [
-            s for s in obs_def.get("sources", [])
-            if s not in available_sources
-        ]
-        if not missing_sources:
-            continue
+    raw_margin = min(raw_margins) if raw_margins else float("inf")
+    flip_margin = min(flip_margins) if flip_margins else float("inf")
+    has_uncollected_shift = any(ws > 0.0 for ws in worst_shifts)
 
-        if gap >= DECISIVE_EXPECTATION_GAP:
-            why = (
-                "Needed to evaluate a measurement that would strongly distinguish "
-                "the leading conclusion from its closest alternative."
-            )
-        else:
-            why = (
-                "Needed to evaluate an unmeasured measurement relevant to the "
-                "leading conclusion."
-            )
+    # ---- open‑set guard -------------------------------------------------------
+    measured = [m for m in measured_map.values() if m.result.value is not None]
 
-        for source in missing_sources:
-            current = missing_rank.get(source)
-            if current is None or gap > current["score"]:
-                missing_rank[source] = {"score": gap, "why": why}
+    # positive key predictions (exp >= KEY_PREDICTION)
+    pos_defined = any(
+        eng.expects(leader, o) >= KEY_PREDICTION for o in eng.obs_defs
+    )
+    pos_measured = [
+        m for m in measured if eng.expects(leader, m.obs_id) >= KEY_PREDICTION
+    ]
+    true_pos = sum(1 for m in pos_measured if m.result.value)
 
-    if decisive_missing:
-        undetermined = True
-        if decisive_missing == 1:
-            reasons.append(
-                "A decisive measurement separating the leading conclusion from "
-                "its closest alternative is unavailable."
-            )
-        else:
-            reasons.append(
-                "Decisive measurements separating the leading conclusion from "
-                "its closest alternatives are unavailable."
-            )
+    open_set_fail = pos_defined and (
+        not pos_measured or (true_pos / len(pos_measured) < KEY_PREDICTION_MIN_SHARE)
+    )
 
-    # (e) Strong absolute contradictions argue that an unknown cause is possible.
-    # Require multiple strong contradictions; a single contradiction is not enough.
+    # ---- require at least one positive supporting source -----------------------
+    has_positive_support = (
+        True
+        if len(post) <= 1
+        else any(eng.log_lr(leader, m, post) > 0.0 for m in measured)
+    )
+    if not has_positive_support:
+        open_set_fail = True
+
+    # ---- base‑rate bias guard -------------------------------------------------
+    if post_u is None:
+        # compute uniform‑prior posterior on the fly
+        post_u = eng.posterior(list(measured_map.values()), uniform=True)
+
+    u_leader = max(post_u, key=post_u.get)
+    bias_fail = (
+        u_leader != leader and post_u[u_leader] > post_u[leader] + 0.02
+    )
+
+    # ---- contradictions -------------------------------------------------------
     contradictions = 0
     for m in measured:
-        value = m.result.value
-        if value is None:
-            continue
         if m.c < MIN_CONTRADICTION_CONFIDENCE:
             continue
         p = eng.expects(leader, m.obs_id)
-        if value and p <= 1.0 - STRONG_EXPECTATION:
+        if (m.result.value and p <= 1.0 - STRONG_EXPECTATION) or (
+            not m.result.value and p >= STRONG_EXPECTATION
+        ):
             contradictions += 1
-        elif (not value) and p >= STRONG_EXPECTATION:
-            contradictions += 1
-    if contradictions >= STRONG_CONTRADICTION_LIMIT:
-        undetermined = True
-        reasons.append("Multiple strongly contradictory measurements argue against the leading conclusion.")
 
-    # (f) Open-set guard (see KEY_PREDICTION above).
-    key = [m for m in measured
-           if m.result.value is not None and eng.expects(leader, m.obs_id) >= KEY_PREDICTION]
-    confirmed = sum(1 for m in key if m.result.value)
-    if not key or confirmed / len(key) < KEY_PREDICTION_MIN_SHARE:
-        undetermined = True
-        reasons.append(
-            f"Only {confirmed} of {len(key)} key predictions of the leading hypothesis came true; "
-            "the real cause may be one the knowledge base does not contain."
+    # ---- missing data handling (informative only) ----------------------------
+    missing_rank: dict[str, dict[str, Any]] = {}
+    for obs_id, obs_def in eng.obs_defs.items():
+        if obs_id in measured_map:
+            continue
+        missing_srcs = [
+            s for s in obs_def.get("sources", []) if s not in available_sources
+        ]
+        if not missing_srcs:
+            continue
+        gap = max(
+            (abs(eng.expects(leader, obs_id) - eng.expects(r, obs_id)) for r in rivals),
+            default=0.0,
         )
-
-    # (c) The leader should have positive support from at least one source.
-    # (Relaxed from 2 to 1 to allow full-data diagnoses with a single strong source.)
-    support_sources: set[str] = set()
-    for m in measured:
-        if m.result.value is None:
-            continue
-        if eng.log_lr(leader, m, post) > POSITIVE_LOG_LR_MIN:
-            support_sources.update(m.sources)
-
-    if len(support_sources) < MIN_POSITIVE_SUPPORT_SOURCES:
-        undetermined = True
-        reasons.append("The leading conclusion lacks positive support from any measured source.")
-
-    # (d) Source leverage is reported as a dependency but does not block diagnosis
-    # when no decisive observations are missing.
-    initial_sources = set(eng.case.get("initial_sources", []))
-    source_leverage = False
-    for source in inv.final.sources:
-        if source in initial_sources:
-            continue
-        kept = [m for m in measured if source not in m.sources]
-        alt_post = eng.posterior(kept)
-        if not alt_post:
-            continue
-        alt_leader = max(alt_post, key=alt_post.get)
-        if alt_leader != leader:
-            source_leverage = True
-            break
+        for src in missing_srcs:
+            cur = missing_rank.get(src)
+            if cur is None or gap > cur["score"]:
+                missing_rank[src] = {
+                    "score": gap,
+                    "why": "Missing observation that could separate leader from rivals.",
+                }
 
     missing_data = [
         {
-            "source": source,
-            "title": _source_title(eng, source),
+            "source": src,
+            "title": _source_title(eng, src),
             "why": info["why"],
         }
-        for source, info in sorted(
+        for src, info in sorted(
             missing_rank.items(),
             key=lambda kv: (-float(kv[1]["score"]), kv[0]),
         )
     ]
+
+    # ---- decide final status --------------------------------------------------
+    reasons: List[str] = []
+    undetermined = False
+
+    if str(leader).lower() == "unknown":
+        undetermined = True
+        reasons.append("The leading conclusion is an unspecified cause.")
+
+    if has_uncollected_shift and flip_margin <= FLIP_SAFETY_BUFFER:
+        undetermined = True
+        reasons.append("Uncollected data sources could overturn the leading hypothesis in the worst case.")
+    elif raw_margin < MIN_LOG_ODDS_MARGIN:
+        undetermined = True
+        reasons.append("The evidence margin between the leading hypothesis and its closest rival is too narrow.")
+
+    if open_set_fail:
+        undetermined = True
+        reasons.append("Open‑set guard failed (key predictions or supporting source).")
+
+    if bias_fail:
+        undetermined = True
+        reasons.append("Base‑rate bias guard: leader only wins because of prior.")
+
+    if contradictions >= STRONG_CONTRADICTION_LIMIT:
+        undetermined = True
+        reasons.append(
+            f"Strong contradictions detected ({contradictions} ≥ {STRONG_CONTRADICTION_LIMIT})."
+        )
+    elif contradictions == 1 and true_pos < 2:
+        undetermined = True
+        reasons.append(
+            "One strong contradiction with insufficient confirmed key predictions."
+        )
 
     if undetermined:
         return {
             "status": "UNDETERMINED",
             "status_reasons": reasons,
             "missing_data": missing_data,
+            "raw_margin": round(raw_margin, 4) if isfinite(raw_margin) else None,
+            "flip_margin": round(flip_margin, 4) if isfinite(flip_margin) else None,
         }
 
-    # Build reasons for a diagnosed conclusion.
-    positive_reasons = [
-        "No decisive measurement is missing and the measured facts support the leading conclusion."
-    ]
-    if source_leverage:
-        positive_reasons.append(
-            "Dependency: removing one particular source would change the leading hypothesis."
-        )
-
+    # diagnosed
     return {
         "status": "DIAGNOSED",
-        "status_reasons": positive_reasons,
+        "status_reasons": ["All checks passed; diagnosis is reliable."],
         "missing_data": missing_data,
+        "raw_margin": round(raw_margin, 4) if isfinite(raw_margin) else None,
+        "flip_margin": round(flip_margin, 4) if isfinite(flip_margin) else None,
     }
 
 
+def _single_status(eng, inv) -> dict[str, Any]:
+    """Adam (engine/perun-v2): unified single-cause status."""
+    measured_map = {m.obs_id: m for m in inv.measured.values()}
+    available_sources = set(inv.final.sources)
+    # uniform posterior is already stored in the final round
+    post_u = dict(inv.final.posterior_uniform)
+    st = evaluate_status(
+        eng,
+        dict(inv.final.posterior),
+        measured_map,
+        available_sources,
+        post_u=post_u,
+    )
+    return st
+
+
 def investigation_status(eng, inv) -> dict[str, object]:
-    """Return the existing status contract plus optional residual evidence."""
+    """Integration: Adam's single-cause status + Patrik's residual second-cause layer (engine/overlap)."""
     from .overlap import residual_overlap
 
     result = _single_status(eng, inv)
