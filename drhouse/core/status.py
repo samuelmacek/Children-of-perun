@@ -57,9 +57,7 @@ def _worst_shift_for_rival(
     measured_map: Dict[str, Any],
     source_counts: Dict[str, int],
 ) -> float:
-    """Sum of worst‑case log‑LR shifts over all *unmeasured* observations whose
-    sources have **not** been collected yet.
-    """
+    """Worst-case log-LR shifts for uncollected or unavailable observations."""
     total_shift = 0.0
     eps = 1e-15
     for obs_id, obs_def in eng.obs_defs.items():
@@ -68,9 +66,9 @@ def _worst_shift_for_rival(
         if m is not None and m.result.value is not None:
             continue
 
-        # consider only observations whose sources are not a subset of already
-        # available sources (i.e. still collectible)
-        if set(obs_def.get("sources", [])) <= available_sources:
+        # Unmeasured observations from collected sources are expected to have
+        # been evaluated; explicit None results remain an uncertainty.
+        if m is None and set(obs_def.get("sources", [])) <= available_sources:
             continue
 
         # reliability of the observation's sources (conservative 0.85 if source was dropped/unavailable)
@@ -191,11 +189,12 @@ def evaluate_status(
     # ---- missing data handling (informative only) ----------------------------
     missing_rank: dict[str, dict[str, Any]] = {}
     for obs_id, obs_def in eng.obs_defs.items():
-        if obs_id in measured_map:
+        m = measured_map.get(obs_id)
+        if m is not None and m.result.value is not None:
             continue
-        missing_srcs = [
-            s for s in obs_def.get("sources", []) if s not in available_sources
-        ]
+        # A consulted source can still fail to produce a usable measurement.
+        missing_srcs = (list(obs_def.get("sources", [])) if m is not None else
+                        [s for s in obs_def.get("sources", []) if s not in available_sources])
         if not missing_srcs:
             continue
         gap = max(
@@ -232,7 +231,10 @@ def evaluate_status(
 
     if has_uncollected_shift and flip_margin <= FLIP_SAFETY_BUFFER:
         undetermined = True
-        reasons.append("Uncollected data sources could overturn the leading hypothesis in the worst case.")
+        if any(m.result.value is None for m in measured_map.values()):
+            reasons.append("Uncollected or unavailable observations could overturn the leading hypothesis in the worst case.")
+        else:
+            reasons.append("Uncollected data sources could overturn the leading hypothesis in the worst case.")
     elif raw_margin < MIN_LOG_ODDS_MARGIN:
         undetermined = True
         reasons.append("The evidence margin between the leading hypothesis and its closest rival is too narrow.")
