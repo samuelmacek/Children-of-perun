@@ -57,20 +57,22 @@ def _worst_shift_for_rival(
     measured_map: Dict[str, Any],
     source_counts: Dict[str, int],
 ) -> float:
-    """Sum of worst‑case log‑LR shifts over all *unmeasured* observations whose
-    sources have **not** been collected yet.
+    """Sum of worst‑case log‑LR shifts over all *unmeasured* or *failed* observations
+    whose sources have **not** been collected yet.  Failed observations (value None)
+    are treated as unknown information even if their sources are already available.
     """
     total_shift = 0.0
     eps = 1e-15
     for obs_id, obs_def in eng.obs_defs.items():
-        # skip if already measured with a concrete result
+        # Skip observations that have a concrete measured result.
         m = measured_map.get(obs_id)
         if m is not None and m.result.value is not None:
             continue
 
-        # consider only observations whose sources are not a subset of already
-        # available sources (i.e. still collectible)
-        if set(obs_def.get("sources", [])) <= available_sources:
+        # If the observation is completely unmeasured, consider it only when its
+        # sources are not already a subset of the available ones (i.e. still
+        # collectible).  Failed observations (value is None) are always considered.
+        if m is None and set(obs_def.get("sources", [])) <= available_sources:
             continue
 
         # reliability of the observation's sources (conservative 0.85 if source was dropped/unavailable)
@@ -190,9 +192,10 @@ def evaluate_status(
 
     # ---- missing data handling (informative only) ----------------------------
     missing_rank: dict[str, dict[str, Any]] = {}
+    # Track whether any *failed* observation could affect the leader.
+    failed_observation_can_flip = False
+
     for obs_id, obs_def in eng.obs_defs.items():
-        # Determine if this observation is *missing* – either not measured at all
-        # or measured but with a None value (treated as failed test).
         m = measured_map.get(obs_id)
         is_missing = False
         why_missing = "Missing observation that could separate leader from rivals."
@@ -200,14 +203,20 @@ def evaluate_status(
             is_missing = True
         elif m.result.value is None:
             is_missing = True
-            why_missing = "Observation test failed (value missing)."
+            why_missing = f"Observation test failed (value missing) for observation {obs_id}."
+            # Determine if this failed observation could change the leader‑vs‑rival gap.
+            gap = max(
+                (abs(eng.expects(leader, obs_id) - eng.expects(r, obs_id)) for r in rivals),
+                default=0.0,
+            )
+            if gap > 0.0:
+                failed_observation_can_flip = True
 
         if not is_missing:
             continue
 
-        missing_srcs = [
-            s for s in obs_def.get("sources", []) if s not in available_sources
-        ]
+        # For failed observations we include *all* their sources, even if already available.
+        missing_srcs = obs_def.get("sources", [])
         if not missing_srcs:
             continue
         gap = max(
@@ -267,6 +276,12 @@ def evaluate_status(
         reasons.append(
             "One strong contradiction with insufficient confirmed key predictions."
         )
+
+    # New rule: if any failed observation could flip the leader, we must not
+    # declare the diagnosis as fully reliable.
+    if failed_observation_can_flip:
+        undetermined = True
+        reasons.append("Failed observation could overturn the leading hypothesis.")
 
     if undetermined:
         return {
