@@ -18,6 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..core.engine import Engine
+from ..core.status import investigation_status
 from ..data.generator import GENERATORS, make
 
 OUT = Path(__file__).resolve().parents[2] / "data" / "benchmark.csv"
@@ -38,14 +39,21 @@ def run(seeds: int = 4, noises=(0.0, 0.3, 0.6, 0.9), use_llm: bool = False, scen
                     ds = make(sc, mode, noise, 100 + seed)
                     eng = Engine(ds)
                     inv = eng.run()
+                    st = investigation_status(eng, inv)
                     truth = ds.truth["cause"]
                     prior_pick = max(eng.hyps, key=lambda h: eng.hyps[h]["prior"])
                     first = max(inv.rounds[0].posterior, key=inv.rounds[0].posterior.get)
                     row = {
                         "scenario": sc, "mode": mode, "noise": noise, "seed": seed, "truth": truth,
-                        "engine": inv.verdict, "p_truth": round(inv.final.posterior[truth], 3),
+                        "engine": inv.verdict, "status": st["status"],
+                        "raw_margin": st.get("raw_margin"), "flip_margin": st.get("flip_margin"),
+                        "p_truth": round(inv.final.posterior[truth], 3),
                         "rounds_to_accept": inv.stop_round(), "accepted": any(r.critique["accept"] for r in inv.rounds),
-                        "ok_engine": inv.verdict == truth, "ok_prior_only": prior_pick == truth, "ok_first_impression": first == truth,
+                        "ok_engine": inv.verdict == truth,
+                        "ok_diagnosed": st["status"] == "DIAGNOSED" and inv.verdict == truth,
+                        "wrong_diagnosed": st["status"] == "DIAGNOSED" and inv.verdict != truth,
+                        "undetermined": st["status"] == "UNDETERMINED",
+                        "ok_prior_only": prior_pick == truth, "ok_first_impression": first == truth,
                         "secs": round(time.time() - t0, 2),
                     }
                     # incomplete data: the same case with one non-initial source missing
@@ -53,9 +61,14 @@ def run(seeds: int = 4, noises=(0.0, 0.3, 0.6, 0.9), use_llm: bool = False, scen
                     lost = extra[seed % len(extra)]
                     ds2 = make(sc, mode, noise, 100 + seed)
                     ds2.sources.pop(lost)
-                    inv2 = Engine(ds2).run()
+                    eng2 = Engine(ds2)
+                    inv2 = eng2.run()
+                    st2 = investigation_status(eng2, inv2)
                     row["dropped_source"] = lost
+                    row["status_missing_source"] = st2["status"]
                     row["ok_engine_missing_source"] = inv2.verdict == truth
+                    row["ok_diagnosed_missing"] = st2["status"] == "DIAGNOSED" and inv2.verdict == truth
+                    row["wrong_diagnosed_missing"] = st2["status"] == "DIAGNOSED" and inv2.verdict != truth
                     if llm is not None:
                         pick = llm.naive_baseline(ds, eng)
                         row["llm_naive"] = pick
