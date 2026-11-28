@@ -34,7 +34,7 @@ Počíta to `drhouse/core/status.py` (návrh z Perunu, skontrolovaný a zmeraný
 | očividná, chýba 1 | 100 % / 0 % | 55 % / 0 % / 45 % |
 | očividná, chýbajú 2 | 100 % / 0 % | 27 % / 0 % / 73 % |
 
-**Známe limity:** je to opatrné, pri skrytej príčine stačí chýbajúci zdroj a systém sa zdrží, aj keď by väčšinou trafil. „Neznáma príčina“ stále nemá predikcie. Kritik (`house.py`) má vlastné prijatie a môže si so `status` protirečiť. `benchmark.py` stav ešte nereportuje. Vyšetrovanie sa nezastavuje skôr.
+**Známe limity:** je to opatrné, pri skrytej príčine stačí chýbajúci zdroj a systém sa zdrží, aj keď by väčšinou trafil. Doplnená poistka na neznámu príčinu: väčšina vlastných kľúčových predpovedí vodcu sa musí naplniť. Skúška s vymazanou skutočnou príčinou (seedy 700–709): nesprávne tvrdenie pri očividných prípadoch 100 % → 0 %, cena je 97 % namiesto 100 % diagnostikovaných očividných prípadov pri plných dátach. Overené len na troch syntetických scenároch. Kritik (`house.py`) má vlastné prijatie a môže si so `status` protirečiť. `benchmark.py` stav ešte nereportuje. Vyšetrovanie sa nezastavuje skôr.
 
 ## Míľniky (návrh)
 so 18:00 prvá verzia každého prúdu v samostatnej vetve · so 22:00 zlúčené do `main` · so 24:00 engine zmrazený · ne 08:00 jeden beh na odloženej sade · ne 10:00 zmrazenie kódu a záložné video · ne 10–12 nácvik a odovzdanie
