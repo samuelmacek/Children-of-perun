@@ -96,7 +96,7 @@ Táto kategória robí riešenie výnimočným. Ku každému incidentu sa dá au
 
 ## Odporúčanie pre hackatón (čo zapojiť ako prvé)
 
-1. **RCAEval RE2**: hlavný benchmark na reálnych (nie našich) dátach s ground truth. Adaptér: incident → symptóm (metrika alebo latencia), zdroje = metriky / logy / trace, hypotézy = služby × typ poruchy. Odpovedá na námietku „100 % je len na vašich syntetických dátach“.
+1. **RCAEval RE2** (✅ integrated): hlavný benchmark na reálnych (nie našich) dátach s ground truth. Adaptér: incident → symptóm (metrika alebo latencia), zdroje = metriky / logy, hypotézy = služby × typ poruchy. Odpovedá na námietku „100 % je len na vašich syntetických dátach“.
 2. **Huawei PCIC alarmy**: telco alarm storm, zrejmé je najhlučnejšie zariadenie, príčina je upstream. Pridať primitív „kto alarmuje prvý / kauzálny predchodca“.
 3. **LANL cyber**: pokrýva príklad zo zadania (DNS + login + toky), red team ako ground truth.
 4. **Open-Meteo + slnko + Bratislava open data** ako vrstva automatického kontextu: k akémukoľvek incidentu sa pripoja počasie, súmrak a mestské práce. To je náš „House moment“.
