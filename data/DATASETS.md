@@ -34,7 +34,8 @@ Legenda:
 | dataset | čo obsahuje | GT | použitie |
 |---|---|---|---|
 | **Huawei PCIC/gCastle** (✅ integrated) | Alarmové dáta z PCIC 2021 a NeurIPS 2023 CSL. MIT licencia. | ✓ | Na analýzu alarmových búrok používame datasety `csl_espk` s označenou príčinou incidentu v `rca_prior.csv`. [GitHub gcastle-hub/dataset](https://github.com/gcastle-hub/dataset) |
-| **TelecomTS** ✓ | observability dataset z 5G siete (KPI časové rady + text), úlohy anomaly detection a RCA | ✓ | 5G KPI scenáre. [paper](https://arxiv.org/abs/2510.06063) |
+| **TelecomTS** (✅ download script) | observability dataset z 5G siete (KPI časové rady + text + reálne RF rušenie/jamming), MIT licencia | ✓ | 5G KPI scenáre (`python scripts/download_telecomts.py`). [Dataset](https://huggingface.co/datasets/AliMaatouk/TelecomTS), [paper](https://arxiv.org/abs/2510.06063) |
+| **Optical Failure Dataset (ARNO / Ericsson SPO 1400)** (✅ download script) | 119 430 riadkov reálnej telemetrie (`BER`, `OSNR`, `InputPower`, `OutputPower`, `Failure`) z optickej siete a EDFA zosilňovačov (soft + hard failures) | ✓ | Fyzické poruchy transportnej siete (`python scripts/download_optical_failure.py`). [GitHub](https://github.com/Network-And-Services/optical-failure-dataset) |
 | **Generátor telco alarm stormov (NORIA-O / RFC 8632 / TMF642)** ✓ | open-source generátor alarmov s presnou root cause | ✓ | Realistickejšie syntetické alarmy ako naše. [paper](https://arxiv.org/pdf/2610.30004) |
 | **TN-RCA530** ✓ | 530 scenárov porúch v telco sieti (alarmy, expertne overené príčiny) | ✓ | Ak je dostupný na stiahnutie. [paper](https://arxiv.org/pdf/2507.18190) |
 | **5GC network fault (Zenodo 7003755)** ✓ | alarmy + sieťové prvky + výkonnostné metriky 5G core (malý, 223 kB) | čiastočne | Rýchly test adaptéra. [Zenodo](https://zenodo.org/records/7003755) |

@@ -65,5 +65,17 @@ Select **Telco alarm storms (Huawei)** in the Streamlit sidebar to investigate a
 
 The adapter uses the `csl_espk` datasets with incident-level root-cause labels. The MIT-licensed gCastle collection for the NeurIPS 2023 CSL competition includes real and simulated telecom alarm data. [Dataset](https://github.com/gcastle-hub/dataset), [competition](https://gcastle-hub.github.io/csl-competition/)
 
+## Real data: 5G TelecomTS & Optical Network Failures
+
+Download the real 5G RF/jamming telemetry (TelecomTS, MIT licence) and real optical transport hardware failure datasets (Ericsson SPO 1400 / ARNO testbed) into `data/external/` (gitignored):
+
+```powershell
+python scripts/download_telecomts.py
+python scripts/download_optical_failure.py
+```
+
+- **TelecomTS (MIT):** 10 Hz 5G testbed KPIs with real over-the-air jamming anomalies and normal traces (`summary.csv` generated automatically). [Dataset](https://huggingface.co/datasets/AliMaatouk/TelecomTS), [paper](https://arxiv.org/abs/2510.06063)
+- **Optical Failure Dataset:** 119,430 physical telemetry rows (`BER`, `OSNR`, `InputPower`, `OutputPower`, `Failure`) from Ericsson SPO 1400 muxponders and EDFA amplifiers (InRete Lab, Scuola Superiore Sant'Anna). [Dataset](https://github.com/Network-And-Services/optical-failure-dataset)
+
 ## Adding a new domain
 Write a new case in the KB YAML (symptom, observations built from existing primitives, hypotheses with `expects`) and supply the data as CSVs plus `meta.json` (see `core/loaders.py`). The engine itself does not change.
