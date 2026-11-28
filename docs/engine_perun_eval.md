@@ -22,7 +22,9 @@ Vetva `engine/perun-v2` vylepšuje jadro `drhouse/core/` cez 4 merané iterácie
 | **Open-set – hidden** (vymazaná príčina, n=120) | 2,8 % falošné tvrdenie (dev) | **0,0 % zle** (100 % neurčené) | **0,0 % zle** (100 % neurčené) |
 | **Open-set – obvious** (vymazaná príčina, n=120) | 0,0 % zle | **0,0 % zle** (100 % neurčené) | **0,0 % zle** (100 % neurčené) |
 | **Reálny Huawei alarm storms** (n=211) | 62,1 % ok / **24,2 % zle** (72,0 % prec) | 29,9 % ok / **2,4 % zle** (**92,65 % prec**, Top-1 65,4 %, Top-3 87,7 %) | zhodné |
-| **Rozpory `house.accept` vs `status`** | **182/211 Huawei, 71/72 hidden** | **0 / 2 291 (0,0 %)** | **0 / 2 291 (0,0 %)** |
+| **Reálny TelecomTS 5G** (n=494, jamming vs congestion) | — (nový adaptér) | **100,0 % Top-1**, **91,7 % ok / 0,0 % zle** (**100,0 % prec**, 3,00 kôl) | zhodné (**2,08 kôl**, `-31 %`!) |
+| **Reálny Optical Failure SPO 1400** (n=177, hard/soft) | — (nový adaptér) | **74,0 % Top-1** (vs 55,4 % 1. dojem), **63,8 % ok / 6,8 % zle** (**90,4 % prec**) | zhodné |
+| **Rozpory `house.accept` vs `status`** | **182/211 Huawei, 71/72 hidden** | **0 / 2 962 (0,0 %)** | **0 / 2 962 (0,0 %)** |
 
 ## Verifikácia
 
