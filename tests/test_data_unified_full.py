@@ -19,7 +19,7 @@ from drhouse.data import unified
 
 def _write_jsonl(path: Path, records):
     """Write a list of dicts as JSON lines."""
-    with path.open("w", encoding="utf-8") as f:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
         for rec in records:
             json.dump(rec, f)
             f.write("\n")
