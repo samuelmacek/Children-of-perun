@@ -86,14 +86,54 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         )
     rejected.sort(key=lambda x: (-x["obvious"], -x["peak"]))
 
-    trajectory = [
-        {
+    # Build trajectory with added info_gain and contributions
+    trajectory = []
+    for idx, r in enumerate(inv.rounds):
+        # basic round info
+        round_dict: dict[str, Any] = {
             "round": r.index,
             "added": r.added_source,
             **{h: round(p, 4) for h, p in r.posterior.items()},
         }
-        for r in inv.rounds
-    ]
+
+        # info_gain from previous round (None for first)
+        if idx == 0:
+            round_dict["info_gain"] = None
+        else:
+            prev = inv.rounds[idx - 1]
+            round_dict["info_gain"] = prev.eig.get(r.added_source)
+
+        # contributions for this round
+        contribs = []
+        leader = max(r.posterior, key=r.posterior.get)
+        for obs_id in r.new_obs:
+            m = inv.measured[obs_id]
+            if m.result.value is None:
+                continue
+            # log‑LR for the round leader
+            raw_lr = eng.log_lr(leader, m, r.posterior)
+            # protect against NaN/inf
+            log_lr = None if not (isinstance(raw_lr, float) and (raw_lr == raw_lr) and (abs(raw_lr) != float("inf"))) else round(raw_lr, 3)
+
+            # hypothesis with highest likelihood for this observation
+            fav = max(eng.hyps, key=lambda h: eng.likelihood(h, m))
+
+            contribs.append(
+                {
+                    "obs_id": m.obs_id,
+                    "question": m.question,
+                    "value": m.result.value,
+                    "sources": m.sources,
+                    "log_lr": log_lr,
+                    "favours": fav,
+                }
+            )
+        # sort by absolute log_lr descending
+        contribs.sort(key=lambda c: -abs(c["log_lr"] if c["log_lr"] is not None else 0))
+        round_dict["contributions"] = contribs
+
+        trajectory.append(round_dict)
+
     first_leader = max(inv.rounds[0].posterior, key=inv.rounds[0].posterior.get)
 
     status_dict = investigation_status(eng, inv)
@@ -179,6 +219,22 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
             L.append(
                 f"   next data: {eng.ds.sources[r.next_source].title} (expected info gain {r.eig[r.next_source]:.2f} bits)"
             )
+
+        # ---- strongest evidence lines ----
+        traj = rep["trajectory"][r.index]
+        contribs = traj.get("contributions", [])
+        if contribs:
+            # take up to two strongest contributions (already sorted)
+            for c in contribs[:2]:
+                question = c["question"]
+                answer = "ANO" if c["value"] else "NIE"
+                lr = c["log_lr"]
+                # format with sign and two decimals; handle None safely
+                lr_str = f"{lr:+.2f}" if isinstance(lr, (int, float)) else "nan"
+                # leader name for this round
+                leader = max(r.posterior, key=r.posterior.get)
+                leader_name = eng.hyps[leader]["name"]
+                L.append(f"  strongest evidence: {question} -> {answer} (log-LR {lr_str} for {leader_name})")
         L.append("")
     diagnosed = rep["status"] == "DIAGNOSED"
     head = "VERDICT" if diagnosed else ("MULTIPLE - suspected causes" if rep["status"] == "MULTIPLE" else "UNDETERMINED - leading suspect only")
