@@ -1,7 +1,7 @@
 """Generate a pure‑facts report from an Investigation."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, List
 
 from .engine import Engine, Investigation
 from .status import investigation_status
@@ -31,6 +31,52 @@ def evidence_matrix(eng: Engine, inv: Investigation) -> list[dict[str, Any]]:
                 row[h] = "✅" if lik > 0.62 else ("❌" if lik < 0.38 else "·")
         rows.append(row)
     return rows
+
+
+def source_sensitivity(eng: Engine, inv: Investigation) -> List[dict]:
+    """
+    Analyse how each data source influences the final verdict.
+
+    Returns a list of dictionaries, one per source that contributed at least one
+    measured observation. The list is sorted by ``own_log_lr_for_leader`` in
+    ascending order.
+    """
+    measured = [m for m in inv.measured.values() if m.result.value is not None]
+    leader = inv.verdict
+    results: List[dict] = []
+
+    # ``inv.final.sources`` holds the list of sources available in the final round.
+    for s in getattr(inv.final, "sources", []):
+        # consider only sources that actually contributed observations
+        own = [m for m in measured if s in m.sources]
+        if not own:
+            continue
+
+        rest = [m for m in measured if s not in m.sources]
+
+        # Posterior without this source's observations
+        post_wo = eng.posterior(rest)
+        leader_wo = max(post_wo, key=post_wo.get)
+
+        # Sum of log‑LRs contributed by this source for the final leader
+        own_lr = sum(eng.log_lr(leader, m, inv.final.posterior) for m in own)
+
+        title = eng.ds.sources[s].title if s in eng.ds.sources else s
+
+        entry = {
+            "source": s,
+            "title": title,
+            "n_obs": len(own),
+            "leader_without": leader_wo,
+            "verdict_depends_on_source": leader_wo != leader,
+            "own_log_lr_for_leader": round(own_lr, 3),
+            "conflicts_with_rest": own_lr < -0.5 and leader_wo == leader,
+        }
+        results.append(entry)
+
+    # Sort by own_log_lr_for_leader (ascending)
+    results.sort(key=lambda x: x["own_log_lr_for_leader"])
+    return results
 
 
 def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
@@ -159,6 +205,9 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         else 0.0
     )
 
+    # Compute source sensitivity analysis
+    source_sens = source_sensitivity(eng, inv)
+
     return {
         **status_dict,
         "case": inv.case.get("title"),
@@ -183,6 +232,7 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         "affected": eng.ctx.affected,
         "windows": len(eng.ctx.windows),
         "early_stopped": getattr(inv, "early_stopped", False),
+        "source_sensitivity": source_sens,
         # flip_margin and raw_margin are already present in status_dict
     }
 
@@ -265,4 +315,15 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
         L += [f"   - {q}" for q in rep["data_quality"]]
+
+    # ---- source check section ----
+    ss = rep.get("source_sensitivity", [])
+    if ss:
+        L.append("SOURCE CHECK:")
+        for entry in ss:
+            if entry.get("verdict_depends_on_source"):
+                L.append(f"verdict hinges on {entry['title']}")
+            if entry.get("conflicts_with_rest"):
+                L.append(f"{entry['title']} contradicts the other sources")
+
     return "\n".join(L)
