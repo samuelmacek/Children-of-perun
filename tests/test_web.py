@@ -1,9 +1,13 @@
 import json
+import shutil
 from pathlib import Path
 import pytest
 
 from web.api import investigate, investigate_situation, markdown
 from web.server import static_path, STATIC
+
+# The fake-DOM tests run the browser modules in Node.js; skip them (not fail) where it is missing.
+requires_node = pytest.mark.skipif(shutil.which('node') is None, reason='Node.js is not installed')
 
 
 @pytest.mark.parametrize('case', ['hero_dsl', 'cell_gps', 'churn_sms'])
@@ -204,6 +208,7 @@ def test_overview_contains_only_symptom_aggregates():
         assert not any(word in json.dumps(item).lower() for word in ('truth', 'variant', 'status', 'verdict', 'diagnos'))
 
 
+@requires_node
 def test_chart_and_map_modules_execute_without_browser():
     import subprocess
     from web.api import situation_list, investigate_situation
@@ -268,6 +273,7 @@ def test_analyst_validation_is_reproducible_and_ids_match():
         validate({'wrong': {}})
 
 
+@requires_node
 def test_data_module_fake_dom():
     import subprocess
     from web.data import explore
@@ -438,6 +444,7 @@ def test_cached_result_is_isolated():
     assert _investigate_cached.cache_info().hits >= 1
 
 
+@requires_node
 def test_screen_fake_dom_smoke():
     import subprocess
     from web.api import situation_list
@@ -480,6 +487,7 @@ def test_chart_series_source_gating_and_values(case, table, source, series):
     assert not any(x['id'] == series for x in off['chart_series'])
 
 
+@requires_node
 def test_history_chart_fake_dom():
     import subprocess
     payload = json.dumps([investigate(c, 999) for c in ('hero_dsl', 'cell_gps', 'churn_sms')])
@@ -496,6 +504,7 @@ if(clicked<20)throw Error('no drilldowns');
     assert result.returncode == 0, result.stderr
 
 
+@requires_node
 def test_all_situations_render_facts_and_every_data_tab_before_investigation():
     """Exercise the actual DOM renderers with every table and factual analysis."""
     import subprocess
