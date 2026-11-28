@@ -1,0 +1,6 @@
+method,trap_acc,control_acc,balanced,pair_both,claim_precision,abstention_rate,mean_ads,anchor_risk_trap,anchor_risk_control
+engine,1.0,1.0,1.0,1.0,1.0,0.0,5.792283333333332,1.0,0.0
+prior_only,0.0,1.0,0.5,0.0,,,,,
+first_impression,0.0,1.0,0.5,0.0,,,,,
+contrarian,0.16666666666666666,0.0,0.08333333333333333,0.0,,,,,
+llm,0.65,0.55,0.6000000000000001,0.21666666666666667,,,,,

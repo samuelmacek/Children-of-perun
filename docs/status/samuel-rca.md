@@ -76,3 +76,19 @@ Podľa výskumu konkurencie (incident.io, Traversal, Grafana, Instana, Ada, DXpl
 2. **Párový anti-bias benchmark**: nový súbor `drhouse/eval/paired_bench.py`. Rovnaký scenár a seed raz s klamlivou stopou (hidden) a raz s pravdivou (obvious). Meria hidden accuracy, „obvious-is-true“ specificity, balanced accuracy a anti-contrarian skóre proti baselinom (prior-only, contrarian, LLM).
 - **Na jadro (`engine.py`, `status.py`, `report.py`, `house.py`) ani na UI nesiaham.**
 - **Návrh kontraktu (Adam/Patrik, potvrďte):** pridať do `build_report` kľúč `anchoring` = výstup `anchoring_report`. Kým nepotvrdíte, je to iba samostatná funkcia, ktorú si UI môže zavolať.
+
+## Hotové: anti-bias (vetva `rca/anti-bias`, zlúčené do `main`)
+**Párový benchmark** (`python -m drhouse.eval.paired_bench --llm`, seedy 400–409 nikdy nepoužité pri ladení, šum 0,3 a 0,6, 60 párov):
+
+| metóda | pasca (zrejmé klame) | kontrola (zrejmé je pravda) | vyvážená | oba svety páru správne |
+|---|---|---|---|---|
+| **náš engine** | **100 %** | **100 %** | **100 %** | **100 %** |
+| PERUN LLM (gpt-oss-120b, naivne „aká je príčina?“) | 65 % | 55 % | 60 % | 22 % |
+| zrejmá odpoveď / prvý dojem | 0 % | 100 % | 50 % | 0 % |
+| contrarian („vždy odporuj“) | 17 % | 0 % | 8 % | 0 % |
+
+**Anchoring Meter** (`drhouse/core/bias.py`, `anchoring_report(eng, inv)`): riziko kotvy HIGH v 100 % pascí a v 0 % kontrol. Engine nevyhlásil ani jednu nesprávnu diagnózu (claim precision 100 %).
+
+**Známy limit (Codex review):** generátor pri hidden a obvious ťahá trochu iný šum, takže páry majú rovnaký scenár, seed aj šum, ale nie bit po bite identické svety.
+
+**Patrik:** pre UI je pripravené `anchoring_report(eng, inv)["headline"]` (prvý dojem → verdikt → prečo → varovanie) a `ledger` (prior → násobok dôkazov → posterior). **Adam/Patrik:** súhlasíte s kľúčom `anchoring` v `build_report`?
