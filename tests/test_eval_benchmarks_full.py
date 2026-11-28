@@ -364,6 +364,8 @@ def test_rcaeval_main(monkeypatch, tmp_path, capsys):
     class DummyArgs:
         prefix = None
         limit = None
+        llm = False
+        out = rca.OUT
 
     monkeypatch.setattr(
         rca.argparse.ArgumentParser, "parse_args", lambda self: DummyArgs()
@@ -391,6 +393,8 @@ def test_rcaeval_main_with_limit(monkeypatch, tmp_path):
     class DummyArgs:
         prefix = None
         limit = 1  # only one case should be processed
+        llm = False
+        out = rca.OUT
 
     monkeypatch.setattr(
         rca.argparse.ArgumentParser, "parse_args", lambda self: DummyArgs()
@@ -424,7 +428,7 @@ def test_rcaeval_main_via_runpy(monkeypatch, tmp_path):
     monkeypatch.setattr(
         rcb.argparse.ArgumentParser,
         "parse_args",
-        lambda self: SimpleNamespace(prefix=None, limit=None),
+        lambda self: SimpleNamespace(prefix=None, limit=None, llm=False, out=str(tmp_path / 'r.csv')),
     )
     runpy.run_module("drhouse.eval.rcaeval_bench", run_name="__main__")
 

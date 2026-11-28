@@ -313,7 +313,7 @@ def test_investigation_status_wrapper(dummy_engine):
         measured={},
         rounds=[final_round],
     )
-    wrapper_res = st.investigation_status(dummy_engine, inv)
+    wrapper_res = st._single_status(dummy_engine, inv)
     direct_res = st.evaluate_status(
         dummy_engine,
         post,

@@ -321,7 +321,7 @@ def test_undetermined_path(monkeypatch, dummy_engine, dummy_investigation):
     assert any(l.startswith("   missing: Missing1 - why1") for l in lines2)
 
     # Action line should be the fallback
-    assert any(l == "ACTION: collect the missing data before acting." for l in lines2)
+    assert any(l == "ACTION: investigate the suspected causes and collect additional evidence." for l in lines2)
 
 
 def test_overturned_flag(monkeypatch, dummy_engine, dummy_investigation):

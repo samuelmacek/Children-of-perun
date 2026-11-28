@@ -1,0 +1,45 @@
+"""Local-only HTTP server for the Dr. House workbench."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs, unquote
+import json
+import mimetypes
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from web.api import investigate_situation, situation_list, markdown
+
+STATIC = (Path(__file__).parent / 'static').resolve()
+
+def static_path(path):
+    path = unquote(urlsplit(path).path)
+    candidate = (STATIC / path.lstrip('/')).resolve()
+    if candidate != STATIC and STATIC not in candidate.parents:
+        raise ValueError('Invalid path')
+    return candidate / 'index.html' if candidate == STATIC else candidate
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            url = urlsplit(self.path)
+            if url.path == '/api/situations':
+                body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path in ('/api/investigate', '/api/report'):
+                q = parse_qs(url.query)
+                data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
+                if url.path == '/api/report':
+                    body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
+                else:
+                    body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+            else:
+                p = static_path(url.path)
+                if not p.is_file():
+                    self.send_error(404); return
+                body = p.read_bytes(); content = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
+            self.send_response(200); self.send_header('Content-Type', content); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
+        except (ValueError, TypeError, KeyError):
+            self.send_error(400, 'Invalid request')
+
+if __name__ == '__main__':
+    print('Dr. House: http://127.0.0.1:8601', flush=True)
+    HTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
