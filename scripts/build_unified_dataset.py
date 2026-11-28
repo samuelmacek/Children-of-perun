@@ -1791,8 +1791,9 @@ def build_dataset(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
     records.extend(build_telecomts(data_dir, rng))
     records.extend(build_huawei(data_dir, rng))
     records.extend(build_cisco_telemetry(data_dir, rng))
-    records.extend(build_telco_5g_faults(data_dir, rng))
-    records.extend(build_telelogs(data_dir, rng))
+    # build_telco_5g_faults / build_telelogs are intentionally NOT called: both
+    # sources are synthetic (generated Q&A), and the unified dataset holds only
+    # real measurements.  See excluded_sources.
     neutralize_time(records)
 
     # Deterministic ordering before split assignment
@@ -1804,10 +1805,16 @@ def build_dataset(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
         {"source": "huawei/alarm/*.tar.gz", "reason": "archive not processed"},
         {"source": "sleeping_cell/cell_{1,2,3}_KPI_Data.csv", "reason": "unlabelled real LTE trace (used as unsupervised stress-test adapter drhouse.data.sleeping_cell)"},
     ]
-    if not (data_dir / "external" / "telelogs" / "train.json").is_file():
-        excluded.append(
-            {"source": "netop/TeleLogs", "reason": "HF-gated; run scripts/download_telelogs.py with HF_TOKEN to include"}
-        )
+    excluded += [
+        {
+            "source": "telco_5g_faults (greenwich157/telco-5G-data-faults)",
+            "reason": "synthetic: README states 'Synthetic test dataset' (generated symptom/cause text, no telemetry)",
+        },
+        {
+            "source": "netop/TeleLogs",
+            "reason": "synthetic and HF-gated without redistribution (excluded in data/DATASETS.md)",
+        },
+    ]
     return records, excluded
 
 

@@ -1,6 +1,6 @@
 # 📊 UNIFIED TELCO RCA DATA CARD  
 *Location:* `data/UNIFIED_DATASET.md`  
-*Dataset file:* `data/unified_telco_rca.jsonl` (SHA‑256: `a4550b58466ae7451b2d4951e7920d4cf28069e51947432ae328b782e6c3509d`)  
+*Dataset file:* `data/unified_telco_rca.jsonl` (SHA‑256: `53916168dcf8d2acab9261c65fc67e04caa3406a3202a8abca62b121062f3a68`)  
 
 ---  
 
@@ -109,12 +109,11 @@ Shortcut accuracies are in-sample upper bounds for a one-rule classifier. Report
 
 ## 7️⃣ v2.2 multi-domain expansion (2026‑11‑28)
 
-Expanded from **1,059 records (3 domains, 6 fault categories)** to **3,972 records (6 domains, 28 categories, 14.44 MB)** with strictly **0 cross-split time overlaps** (`train=2,767`, `val=553`, `test=551`, `embargo=101`; `fault=2,447`, `normal=1,525`).
+Expanded from **1,059 records (3 domains, 6 fault categories)** to **3,267 records (5 domains, 23 categories, 13.46 MB), real measurements only**, with strictly **0 cross-split time overlaps** (`train=2,274`, `val=448`, `test=444`, `embargo=101`; `fault=1,742`, `normal=1,525`).
 
 | Domain | Source(s) | Records | Categories / Coverage | License |
 |---|---|---:|---|---|
 | **telecomts** (extended) | `scripts/download_telecomts.py --extended` (16 JSONL files across Zones A/B/C, File/Twitch/YouTube, mobile) | 2,471 | 11 fault classes (`rf_jamming`, co-channel mild/severe, buffer overflow, antenna failure, faulty RF filters, congestion gradual/spike, Doppler severe, faulty handover, resource allocation bug) + 2 normal (`normal_congestion`, `normal_operation`) | MIT |
-| **telco_5g_faults** (new) | `scripts/download_telco_5g_faults.py` (`greenwich157/telco-5G-data-faults`) | 705 | 5 structured 4G/5G NetOps categories (`core_signaling`, `ran_radio`, `transport_backhaul`, `hardware_power`, `mobility_handover`) | Apache-2.0 |
 | **optical** | `external/optical_failure/{Hard,Soft}Failure_dataset.csv` | 354 | Hard/soft optical failures + normal (InRete Lab / ARNO) | Public Research (Sant'Anna) |
 | **huawei** | `external/huawei/csl_espk/dataset_{1,2,3,5,6}` | 211 | Telecom alarm storms (`alarm_storm`) | MIT |
 | **optical_soft** (new) | `scripts/download_optical_soft.py` (Khan et al., IEEE/Optica JOCN 2023) | 194 | 5 physical optical soft-failure classes (Classes 1–5) + length-matched normal | Public Research (JOCN 2023) |
@@ -122,7 +121,12 @@ Expanded from **1,059 records (3 domains, 6 fault categories)** to **3,972 recor
 
 ### Additional adapters (outside supervised unified splits)
 * **Sleeping Cell KPI (`drhouse/data/sleeping_cell.py`, `scripts/download_sleeping_cell.py`)**: ACM TOSN 2022 real 11-day LTE KPI trace (3 cells, 51 KPIs) used as an unlabelled stress-test adapter for silent outages without alarms.
-* **Huawei NetOp TeleLogs (`scripts/download_telelogs.py`)**: optional loader built into `build_unified_dataset.py` (HF-gated MIT dataset; set `HF_TOKEN` and run `python scripts/download_telelogs.py` to include automatically).
+
+### Excluded synthetic sources (downloaders kept, not in the unified file)
+* **telco_5g_faults** (`greenwich157/telco-5G-data-faults`, 705 rows): its README states *"Synthetic test dataset … used to train the telcoLLM"*: generated symptom → cause text, no telemetry, no time; 33 identical symptom texts also fell into different splits.
+* **netop/TeleLogs**: synthetic, HF-gated without redistribution (excluded in `data/DATASETS.md`).
+
+Shortcut audit after the expansion (top single feature vs majority): cisco_telemetry 0.84 vs 0.43; huawei 0.79 vs 0.28; optical 0.87 vs 0.50; optical_soft 0.60 vs 0.50; telecomts 0.64 vs 0.38. The extended TelecomTS captures removed the v2.1 RSRP location confound (1.00 → 0.64).
 
 ### Engine benchmark results on newly integrated real domains (no tuning on labels)
 * **`optical_soft_bench`** (`drhouse/eval/optical_soft_bench.py`, 5 soft-failure classes, `n=97`): **`diag_ok=79.4%`**, **`diag_wrong=0.0%`**, **`sel_prec=100.0%`**, `undet=20.6%`, `first_imp=39.2%`, `contra=0`.

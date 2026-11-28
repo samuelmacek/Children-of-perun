@@ -1,16 +1,15 @@
 {
   "schema_version": "2.2",
-  "generated_at": "2026-11-28T17:44:19.000152+00:00",
+  "generated_at": "2026-11-28T17:55:26.274900+00:00",
   "dataset_file": "unified_telco_rca.jsonl",
-  "sha256": "033ee0e881343f778e16ab57c932a25316a8158122624258c0688479d5d5c358",
-  "total_records": 3972,
-  "file_size_bytes": 14438435,
+  "sha256": "53916168dcf8d2acab9261c65fc67e04caa3406a3202a8abca62b121062f3a68",
+  "total_records": 3267,
+  "file_size_bytes": 13455737,
   "counts_by_domain": {
     "cisco_telemetry": 37,
     "huawei": 211,
     "optical": 354,
     "optical_soft": 194,
-    "telco_5g_faults": 705,
     "telecomts": 2471
   },
   "counts_by_fault_category": {
@@ -20,34 +19,29 @@
     "buffer_overflow": 138,
     "co_channel_interference_mild": 146,
     "co_channel_interference_severe": 114,
-    "core_signaling": 295,
     "doppler_shift_severe": 86,
     "faulty_handover": 64,
     "faulty_rf_filters": 100,
-    "hardware_power": 84,
     "high_congestion_gradual": 93,
     "high_congestion_spike": 48,
-    "mobility_handover": 33,
     "normal_congestion": 927,
     "normal_operation": 598,
     "optical_hard_failure": 131,
     "optical_soft_failure": 46,
     "port_flap": 6,
-    "ran_radio": 190,
     "resource_allocation_bug": 60,
     "rf_jamming": 279,
     "soft_class_1_filter_shift": 20,
     "soft_class_2_span2_attenuation": 19,
     "soft_class_3_severe_osnr_ber": 19,
     "soft_class_4_moderate_ber_deg": 20,
-    "soft_class_5_light_attenuation": 19,
-    "transport_backhaul": 103
+    "soft_class_5_light_attenuation": 19
   },
   "counts_by_split": {
     "embargo": 101,
-    "test": 551,
-    "train": 2767,
-    "val": 553
+    "test": 444,
+    "train": 2274,
+    "val": 448
   },
   "domain_split_matrix": {
     "cisco_telemetry": {
@@ -122,33 +116,6 @@
         "test": 3,
         "train": 13,
         "val": 3
-      }
-    },
-    "telco_5g_faults": {
-      "core_signaling": {
-        "test": 45,
-        "train": 206,
-        "val": 44
-      },
-      "hardware_power": {
-        "test": 12,
-        "train": 59,
-        "val": 13
-      },
-      "mobility_handover": {
-        "test": 5,
-        "train": 23,
-        "val": 5
-      },
-      "ran_radio": {
-        "test": 29,
-        "train": 133,
-        "val": 28
-      },
-      "transport_backhaul": {
-        "test": 16,
-        "train": 72,
-        "val": 15
       }
     },
     "telecomts": {
@@ -231,11 +198,11 @@
     }
   },
   "fault_vs_normal": {
-    "fault": 2447,
+    "fault": 1742,
     "normal": 1525
   },
   "hidden_vs_obvious_faults": {
-    "hidden": 2447,
+    "hidden": 1742,
     "obvious": 0
   },
   "observable_fields": [
@@ -259,7 +226,6 @@
     "provenance"
   ],
   "licenses": [
-    "Apache-2.0",
     "CDLA-Permissive-1.0",
     "MIT",
     "Public Research (InRete Lab / Sant'Anna)",
@@ -278,7 +244,6 @@
       "external/optical_failure/HardFailure_dataset.csv",
       "external/optical_failure/SoftFailure_dataset.csv",
       "external/optical_soft/data.csv",
-      "external/telco_5g_faults/faults.csv",
       "external/telecomts/anomalous/jammer/File/processed/chunked.jsonl",
       "external/telecomts/anomalous/jammer/Twitch/processed/chunked.jsonl",
       "external/telecomts/anomalous/jammer/YouTube/processed/chunked.jsonl",
@@ -311,8 +276,12 @@
       "reason": "unlabelled real LTE trace (used as unsupervised stress-test adapter drhouse.data.sleeping_cell)"
     },
     {
+      "source": "telco_5g_faults (greenwich157/telco-5G-data-faults)",
+      "reason": "synthetic: README states 'Synthetic test dataset' (generated symptom/cause text, no telemetry)"
+    },
+    {
       "source": "netop/TeleLogs",
-      "reason": "HF-gated; run scripts/download_telelogs.py with HF_TOKEN to include"
+      "reason": "synthetic and HF-gated without redistribution (excluded in data/DATASETS.md)"
     }
   ],
   "split_strategy": "optical/telecomts: chronological 70/15/15 per (root_cause, source_file) with time-overlap embargo; huawei: seeded shuffle per network (no per-incident time)",
@@ -421,32 +390,6 @@
           {
             "feature": "kpi_summary.cd_mean",
             "accuracy": 0.603
-          }
-        ]
-      },
-      "telco_5g_faults": {
-        "n": 705,
-        "majority_rate": 0.004,
-        "top_single_feature_accuracy": [
-          {
-            "feature": "kpi_summary.symptom_chars",
-            "accuracy": 0.009
-          },
-          {
-            "feature": "kpi_summary.symptom_words",
-            "accuracy": 0.009
-          },
-          {
-            "feature": "affected_entities#len",
-            "accuracy": 0.004
-          },
-          {
-            "feature": "affected_entities#set",
-            "accuracy": 0.004
-          },
-          {
-            "feature": "domain",
-            "accuracy": 0.004
           }
         ]
       },
