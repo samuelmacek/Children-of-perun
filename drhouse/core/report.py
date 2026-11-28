@@ -98,6 +98,14 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
 
     status_dict = investigation_status(eng, inv)
 
+    # Synchronise House accept/verdict with final status
+    final_accept = status_dict.get("status") == "DIAGNOSED"
+    # Use the leader from the final round's critique as the House verdict
+    final_house_verdict = inv.final.critique.get("leader", win)
+    house_dict = inv.final.critique.copy()
+    house_dict["accept"] = final_accept
+    house_dict["verdict"] = final_house_verdict
+
     return {
         **status_dict,
         "case": inv.case.get("title"),
@@ -115,7 +123,7 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         "rejected": rejected,
         "trajectory": trajectory,
         "stop_round": inv.stop_round(),
-        "house": inv.final.critique,
+        "house": house_dict,
         "data_quality": eng.ds.quality,
         "onset": str(eng.ctx.onset) if eng.ctx.onset is not None else None,
         "affected": eng.ctx.affected,
