@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from web.api import abduce_situation, investigate_situation, situation_list, markdown
 from web.data import explore
 from web.branding import PRODUCT_NAME
+from web import ticketing_api
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 # Fixed types: on Windows the registry can map .js to text/plain, which "nosniff" would block.
@@ -25,9 +26,25 @@ def static_path(path):
     return candidate / 'index.html' if candidate == STATIC else candidate
 
 class Handler(BaseHTTPRequestHandler):
+    def _ticketing_write(self):
+        try:
+            path = urlsplit(self.path).path
+        except ValueError:
+            self.send_error(400, 'Invalid request')
+            return
+        if ticketing_api.is_ticketing_path(path):
+            ticketing_api.handle_request(self)
+        else:
+            self.send_error(501, f"Unsupported method ({self.command!r})")
+
+    do_POST = do_PATCH = do_DELETE = _ticketing_write
+
     def do_GET(self):
         try:
             url = urlsplit(self.path)
+            if ticketing_api.is_ticketing_path(url.path):
+                ticketing_api.handle_request(self)
+                return
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path == '/api/abduce':

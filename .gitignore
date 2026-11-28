@@ -4,6 +4,7 @@ __pycache__/
 perun.env
 .env
 data/benchmark.log
+data/ticketing.db*
 data/out/
 *.html
 data/external/

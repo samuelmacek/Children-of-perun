@@ -79,3 +79,6 @@ python scripts/download_optical_failure.py
 
 ## Adding a new domain
 Write a new case in the KB YAML (symptom, observations built from existing primitives, hypotheses with `expects`) and supply the data as CSVs plus `meta.json` (see `core/loaders.py`). The engine itself does not change.
+
+## Tickety
+Návod na použitie: [docs/navod_tickety.md](docs/navod_tickety.md).
