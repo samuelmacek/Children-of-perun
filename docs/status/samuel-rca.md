@@ -62,3 +62,10 @@ Iba DNS nestačí: útočník C17693 má v celom DNS logu len 132 dotazov, takž
    - **Patrik/UI:** návrh tlačidla „Objednať nový test“ pri stave UNDETERMINED, ktoré zavolá `abduce` a ukáže `proposals` (`confirmed_by`, `refuted_by`) + `after`.
 2. **Efektivita výberu dát** (`drhouse/eval/eig_efficiency.py`, seedy 300–309): skrytú príčinu nájde po **2,67 zdrojoch** (pevný checklist 3,0, náhodné poradie 3,55).
 3. `scripts/perun_codegen.py` (PERUN píše súbor podľa `docs/specs/*.md`) a `scripts/perun_review.py` (PERUN review diffu). Obe šetria tokeny.
+
+## Integrácia 2 do `main` (commit 2843a6d, 28. 11. pred 17:00)
+Zlúčené: `ui/web-clean` (Patrik, NEXUS UI) + `engine/perun-v2` (Adam, kontrafaktuálny flip test, TelecomTS/Optical) + naše docs. **103 testov zelených.**
+- **Adam + Patrik, prosím potvrďte** riešenie konfliktu v `drhouse/core/status.py`: Adamov `evaluate_status` = `_single_status`, nad ním Patrikova vrstva druhej príčiny v `investigation_status`.
+- **Patrik:** pri konflikte v `web/static/app.js` som vzal celý tvoj prepis. Blok „Možná druhá príčina“ z našej opravy tam teda chýba. API ho však posiela (`report.second_cause`), stačí ho zobraziť.
+- `web/sk.py`: doplnené SK texty pre Adamove nové `status_reasons`.
+- Na Windowse treba 3 webové testy spúšťať s `PYTHONUTF8=1` (čítajú súbory bez `encoding='utf-8'`). Padajú aj na samotnej `ui/web-clean`.
