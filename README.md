@@ -82,3 +82,6 @@ Write a new case in the KB YAML (symptom, observations built from existing primi
 
 ## Tickety
 Návod na použitie: [docs/navod_tickety.md](docs/navod_tickety.md).
+
+## External Intelligence (externé dôkazy)
+Reálne počasie (Open-Meteo, CC BY 4.0), slnko (Astral, offline) a výstrahy SHMÚ (CAP, CC BY 4.0) pre miesto a čas incidentu, napojené na existujúce pozorovania enginu. Detaily, licencie, demo režim a API: [docs/external_intelligence.md](docs/external_intelligence.md).
