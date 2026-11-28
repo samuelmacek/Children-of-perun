@@ -191,8 +191,20 @@ def evaluate_status(
     # ---- missing data handling (informative only) ----------------------------
     missing_rank: dict[str, dict[str, Any]] = {}
     for obs_id, obs_def in eng.obs_defs.items():
-        if obs_id in measured_map:
+        # Determine if this observation is *missing* – either not measured at all
+        # or measured but with a None value (treated as failed test).
+        m = measured_map.get(obs_id)
+        is_missing = False
+        why_missing = "Missing observation that could separate leader from rivals."
+        if m is None:
+            is_missing = True
+        elif m.result.value is None:
+            is_missing = True
+            why_missing = "Observation test failed (value missing)."
+
+        if not is_missing:
             continue
+
         missing_srcs = [
             s for s in obs_def.get("sources", []) if s not in available_sources
         ]
@@ -207,7 +219,7 @@ def evaluate_status(
             if cur is None or gap > cur["score"]:
                 missing_rank[src] = {
                     "score": gap,
-                    "why": "Missing observation that could separate leader from rivals.",
+                    "why": why_missing,
                 }
 
     missing_data = [
