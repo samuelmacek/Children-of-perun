@@ -140,9 +140,9 @@ function paintNetwork(canvas,net,view,w,h){
 function tileMap(holder,place){
  const canvas=node('canvas',undefined,'map-network');let net=null;
  let abroad=[];
- const tiles=el('div','map-tiles'),lines=el('div','map-tiles map-borders'),overlay=svg('svg',{class:'map-overlay','aria-hidden':'true'}),warning=text('p','Mapové dlaždice sa nenačítali. Skontrolujte pripojenie na internet.','map-offline');warning.hidden=true;
+ const tiles=el('div','map-tiles'),lines=el('div','map-tiles map-borders'),overlay=svg('svg',{class:'map-overlay','aria-hidden':'true'}),warning=text('p','Mapové dlaždice sa nenačítali. Zobrazujeme schematickú mapu bez podkladu.','map-offline');warning.hidden=true;
  const view={lon:place.lon,lat:place.lat,z:place.population>100000?12:place.population>20000?13:place.kind==='obec'?14:15};
- const home={...view};let ring=[],points=[],gear=null,focus=null,loaded=0,failed=0,moved=false;const cache=new Map();let onView=null,onPick=null,onMast=null,targets=[];
+ const home={...view};let ring=[],points=[],gear=null,focus=null,loaded=0,failed=0,moved=false;const cache=new Map();let onView=null,onPick=null,onMast=null,targets=[],hooks=[];
  const stage=el('div','map-stage',tiles,lines,warning);stage.append(overlay);stage.append(canvas);stage.classList.add('own');countryOutline().then(rings=>{abroad=rings;draw()});let problems=[];
  openProblems().then(list=>{problems=list;draw()}).catch(()=>{});stage.tabIndex=0;stage.setAttribute('role','application');stage.setAttribute('aria-label','Mapa: '+place.name+'. Posúva sa ťahaním, približuje tlačidlami plus a mínus.');
  let frame=0;
@@ -172,7 +172,9 @@ function tileMap(holder,place){
   if(gear){gear.lines.forEach(line=>overlay.append(svg('path',{d:line.map((p,i)=>{const [x,y]=at(p[0],p[1]);return (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}).join(''),fill:'none',class:'infra-line'})));
    gear.points.forEach(p=>{const [x,y]=at(p.lon,p.lat);if(x<-10||y<-10||x>w+10||y>h+10)return;overlay.append(p.kind==='mast'?svg('path',{d:`M${x} ${y-11}L${x+9} ${y+7}H${x-9}Z`,class:'infra-mast'}):svg('rect',{x:x-5,y:y-5,width:10,height:10,class:'infra-power'}))})}
   if(!place.overview)targets=[];
-  if(place.overview){
+  if(place.route){
+   // The route overlay draws every node; a default centre pin would be noise.
+  }else if(place.overview){
    // Largest places first; a name is skipped when it would cover one already drawn.
    const used=[];targets=[];
    points.forEach(p=>{const [x,y]=at(p.lon,p.lat);if(x<0||y<0||x>w||y>h)return;const half=p.name.length*3.6+6,box_=[x-half,y-24,x+half,y+6];
@@ -187,6 +189,7 @@ function tileMap(holder,place){
   {const [mx,my]=toPixels(view.lon,view.lat,view.z);problems.forEach(item=>{const [px,py]=toPixels(item.place.lon,item.place.lat,view.z),x=px-mx+w/2,y=py-my+h/2;if(x<0||y<0||x>w||y>h)return;
    const own=!place.overview&&item.place.id===place.id,cy=own?y+24:y;targets.unshift({x,y:cy+9,place:item.place});
    overlay.append(svg('circle',{cx:x,cy,r:15,class:'map-problem'}),svg('text',{x,y:cy+5,'text-anchor':'middle',class:'map-problem-count'},String(item.count)))})}
+  hooks.forEach(fn=>fn(overlay,at,w,h,view));
  }
  const centre=(x,y,z)=>{const size=TILE*2**z;view.lon=x/size*360-180;view.lat=Math.atan(Math.sinh(Math.PI*(1-2*y/size)))*180/Math.PI;view.z=z};
  const pan=(dx,dy)=>{const [x,y]=toPixels(view.lon,view.lat,view.z);centre(x+dx,y+dy,view.z);moved=true;queue()};
@@ -233,9 +236,13 @@ function tileMap(holder,place){
   fit(box){const [x1,y1]=toPixels(box[0],box[3],8),[x2,y2]=toPixels(box[2],box[1],8);view.z=8+Math.log2(Math.min(stage.clientWidth/(x2-x1),stage.clientHeight/(y2-y1)));view.lon=(box[0]+box[2])/2;view.lat=(box[1]+box[3])/2;Object.assign(home,view);draw()},
   watch(view_,pick){onView=view_;onPick=pick;draw()},
   infrastructure(data){gear=data;draw()},
-  focus(part){focus=part;if(part){view.lon=part.lon;view.lat=part.lat;view.z=Math.max(view.z,15)}else Object.assign(view,home);draw()}
+  focus(part){focus=part;if(part){view.lon=part.lon;view.lat=part.lat;view.z=Math.max(view.z,15)}else Object.assign(view,home);draw()},
+  addOverlay(fn){hooks.push(fn);draw()},
+  clearOverlays(){hooks=[];draw()},
+  refresh(){draw()}
  };
 }
+window.DrMap={tileMap};
 
 // Optional layer: public map data about masts and power equipment. It never changes a diagnosis.
 function infraBox(place,map){

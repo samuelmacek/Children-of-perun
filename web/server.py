@@ -8,7 +8,7 @@ import mimetypes
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from web.api import abduce_situation, investigate_situation, situation_list, markdown
+from web.api import abduce_situation, investigate_situation, route_situation, situation_list, situation_points, markdown
 from web.data import explore
 from web.branding import PRODUCT_NAME
 from web import ticketing_api
@@ -74,6 +74,13 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/map-points':
+                body = json.dumps(situation_points(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/route':
+                q = parse_qs(url.query)
+                data = route_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0],
+                                       q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path == '/api/abduce':
                 q = parse_qs(url.query, keep_blank_values=True)
                 data = abduce_situation(q.get('situation', [''])[0], q.get('remove', [None])[0])
@@ -93,12 +100,16 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Sources unavailable')
                     data = json.loads((Path(__file__).parent / 'analyst.json').read_text(encoding='utf-8'))[identifier]
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
-            elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts'):
+            elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts',
+                              '/api/analytics-report'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
-                if url.path in ('/api/facts', '/api/prediction'):
-                    data = investigate_situation(q.get('situation', ['a7'])[0], 999, [])
                 if url.path == '/api/facts':
+                    data = investigate_situation(q.get('situation', ['a7'])[0], 999, [])
+                if url.path == '/api/analytics-report':
+                    from web.analytics import analytics_markdown
+                    body = analytics_markdown(data).encode(); content = 'text/markdown; charset=utf-8'
+                elif url.path == '/api/facts':
                     data.pop('action', None)
                     data.pop('next_source', None)
                     data.pop('discriminators', None)

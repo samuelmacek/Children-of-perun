@@ -12,7 +12,71 @@ window.DrOverview=(()=>{
  const path=points=>points.map((p,i)=>{const [x,y]=project(p);return `${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`}).join(' ')+' Z';
  let regions=null, outline=null, redraw=()=>{};fetch('/sk-regions.json').then(r=>r.json()).then(d=>{regions=d.regions;redraw()}).catch(()=>{});fetch('/sk-geo.json').then(r=>r.json()).then(d=>{outline=d.countries.find(c=>c.code==='SVK');redraw()}).catch(()=>{});
  function spark(rows){const root=svg('svg',{viewBox:'0 0 100 25','aria-hidden':'true',class:'spark'});if(rows.length){const max=Math.max(1,...rows.map(x=>x.count));root.append(svg('polyline',{points:rows.map((x,i)=>`${i*100/Math.max(1,rows.length-1)},${24-x.count/max*22}`).join(' '),fill:'none',stroke:'#e20074','stroke-width':'2'}))}return root}
- function map(target,items,filter,rerender,full,interactive=true){target.replaceChildren();const picked=[...new Set(items.filter(i=>!interactive||(filter.region&&cityRegion[i.city]===filter.region)).map(i=>i.city))];if(window.DrCityMap&&(!interactive||filter.region)&&picked.length){picked.forEach(c=>DrCityMap.render(target,c,items.filter(i=>i.city===c)));return}const root=svg('svg',{viewBox:'45 -20 680 350',role:'group','aria-label':interactive?'Kraje Slovenska podľa počtu incidentov, vyberte kraj pre filtrovanie':'Kraj vybranej situácie'});target.append(root);if(!regions)return;const counts={};items.forEach(i=>{const r=cityRegion[i.city];counts[r]=(counts[r]||0)+1});const max=Math.max(1,...Object.values(counts));const positions={Bratislavský:[17.15,48.35],Trnavský:[17.58,48.2],Nitriansky:[18.25,48.08],Trenčiansky:[18.3,48.87],Žilinský:[19.35,49.22],Banskobystrický:[19.65,48.48],Prešov:[21.2,49.13],Košický:[21.15,48.55]};regions.forEach((r,i)=>{const n=counts[r.name]||0,g=svg('g',interactive?{class:'region'+(filter.region===r.name?' selected':''),tabindex:'0',role:'button','aria-label':`${r.name} kraj: ${n} incidentov`}:{class:'region','aria-label':`${r.name} kraj${n?' · vybraná oblasť':''}`});g.append(svg('title',{},interactive?`${r.name} kraj: ${n} incidentov`:`${r.name} kraj${n?' · vybraná oblasť':''}`));r.rings.forEach(ring=>g.append(svg('path',{d:path(ring),fill:['#eeeeee','#FCE4F0','#f58abd','#E20074'][Math.min(n,3)],stroke:'#ffffff','stroke-width':'1.5'})));if(positions[r.name]){const [x,y]=project(positions[r.name]);if(interactive)g.append(svg('text',{x,y,'text-anchor':'middle',class:'region-label'},String(n))); const names={Žilinský:'Žilina',Banskobystrický:'B. Bystrica',Prešov:'Prešov',Košický:'Košice'};if(names[r.name])g.append(svg('text',{x,y:y+16,'text-anchor':'middle',class:'region-name'},names[r.name]))}const select=()=>{filter.region=r.name;rerender();if(full)document.getElementById('country-back').click()};if(interactive){g.onclick=select;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select()}}};root.append(g)});if(outline)outline.rings.forEach(ring=>root.append(svg('path',{d:path(ring),fill:'none',stroke:'#8f004a','stroke-width':'1','pointer-events':'none'})))}
+ function map(target,items,filter,rerender,full,interactive=true){
+ target.replaceChildren();
+ const visible=interactive&&filter.region?items.filter(i=>cityRegion[i.city]===filter.region):items;
+ if(interactive&&window.DrMap){
+  const holder=html('div',undefined,'overview-live-map');
+  const place={overview:true,lon:19.7,lat:48.7,name:'Slovensko',kind:'obec',population:200000};
+  const layers={routes:false,area:false,links:false},routes=new Map(),loading=html('p','','caption');
+  let onlyRelated=Boolean(filter.selected),allowed=filter.selected?new Set([filter.selected]):null;
+  const shown=()=>onlyRelated&&allowed?visible.filter(i=>allowed.has(i.id)):visible;
+  const points=new Map();
+  fetch('/api/map-points').then(r=>r.ok?r.json():{}).then(data=>{Object.entries(data).forEach(([id,point])=>points.set(id,point));map_.refresh()}).catch(()=>{});
+  const at0=item=>points.get(item.id)||{lat:item.lat,lon:item.lon};
+  const build=()=>{const byCity=new Map();shown().forEach(item=>{const point=at0(item);const row=byCity.get(item.city)||{city:item.city,lat:point.lat,lon:point.lon,count:0,items:[]};row.count++;row.items.push(item);byCity.set(item.city,row)});return byCity};
+  const map_=window.DrMap.tileMap(holder,place);
+  const loadSelected=async()=>{
+   if(!filter.selected||!onlyRelated)return;
+   try{const response=await fetch('/api/route?situation='+filter.selected+'&step=0');if(!response.ok)return;const route=await response.json();routes.set(filter.selected,route);allowed=new Set([filter.selected,...(route.related||[]).map(x=>x.id)]);map_.refresh()}catch(e){}
+  };
+  const ensure=async()=>{
+   if(routes.size)return;
+   loading.textContent='Načítavam ukážkové trasy…';
+   await Promise.all(visible.flatMap(item=>[item]).map(async item=>{
+    try{const response=await fetch('/api/route?situation='+item.id+'&step=0');if(response.ok)routes.set(item.id,await response.json())}catch(e){}
+   }));
+   if(filter.selected&&onlyRelated){const own=routes.get(filter.selected);if(own)allowed=new Set([filter.selected,...(own.related||[]).map(x=>x.id)])}
+   loading.textContent=routes.size?'':'Ukážkové trasy sa nepodarilo načítať.';
+   map_.refresh();
+  };
+  map_.addOverlay((overlay,at,w,h)=>{
+   if(layers.routes)routes.forEach(route=>{if(onlyRelated&&allowed&&!allowed.has(route.situation))return;route.segments.forEach(segment=>{const a=route.nodes.find(n=>n.id===segment.from),b=route.nodes.find(n=>n.id===segment.to);if(!a||!b)return;const [x1,y1]=at(a.lon,a.lat),[x2,y2]=at(b.lon,b.lat);overlay.append(svg('line',{x1,y1,x2,y2,stroke:'#737373','stroke-width':1.5,'stroke-dasharray':segment.type==='radio'?'4 3':'','stroke-opacity':.55}))})});
+   if(layers.area)routes.forEach(route=>{if(onlyRelated&&allowed&&!allowed.has(route.situation))return;const [x,y]=at(route.center.lon,route.center.lat),r=8+Math.min(26,Math.sqrt(route.impact.affected||1)*3);overlay.append(svg('circle',{cx:x,cy:y,r,fill:'#e20074','fill-opacity':.16,stroke:'#e20074','stroke-opacity':.5}))});
+   if(layers.links)routes.forEach(route=>{if(onlyRelated&&allowed&&!allowed.has(route.situation))return;(route.related||[]).forEach(link=>{const other=routes.get(link.id);if(!other)return;const [x1,y1]=at(route.center.lon,route.center.lat),[x2,y2]=at(other.center.lon,other.center.lat);overlay.append(svg('line',{x1,y1,x2,y2,stroke:'#8f004a','stroke-width':link.strength==='strong'?2:1,'stroke-dasharray':'6 4','stroke-opacity':.7}))})});
+   build().forEach(row=>{if(row.lat===undefined||row.lon===undefined)return;const [x,y]=at(row.lon,row.lat);if(x<0||y<0||x>w||y>h)return;
+    const selected=filter.selected&&row.items.some(i=>i.id===filter.selected),r=selected?11:7+Math.min(5,row.count);
+    const circle=svg('circle',{cx:x,cy:y,r,fill:selected?'#8f004a':'#e20074',stroke:'#ffffff','stroke-width':selected?3:2,tabindex:0,role:'button','aria-label':row.city+' · '+row.count+' incidentov'});
+    circle.append(svg('title',{},row.city+' · '+row.count+' incidentov'));
+    const go=()=>{if(row.items.length===1){filter.onChoose?.(row.items[0].id);if(full)document.getElementById('country-back').click()}else{filter.region=cityRegion[row.city];rerender();if(full)document.getElementById('country-back').click()}};
+    circle.onclick=go;circle.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+    overlay.append(circle,svg('text',{x,y:y-r-5,'text-anchor':'middle',class:'map-town'},row.city));});
+  });
+  const layerBar=html('div','map-layers');
+  [['routes','Ukážkové trasy'],['area','Zasiahnuté územie (ukážkový odhad)'],['links','Možné súvislosti (nepotvrdené)']].forEach(([key,label])=>{const box=document.createElement('input');box.type='checkbox';box.checked=layers[key];box.onchange=()=>{layers[key]=box.checked;if((layers.routes||layers.area||layers.links)&&!routes.size)ensure();else map_.refresh()};const wrap=html('label','',box,html('span',label));layerBar.append(wrap)});
+  if(filter.selected){const box=document.createElement('input');box.type='checkbox';box.checked=onlyRelated;box.onchange=()=>{onlyRelated=box.checked;allowed=onlyRelated?new Set([filter.selected]):null;if(onlyRelated)loadSelected();map_.refresh()};layerBar.append(html('label','',box,html('span','Len vybraný incident a súvislosti')))}
+  target.append(holder);
+  holder.after(layerBar,loading);
+  const cities=[...build().values()].filter(x=>x.lat!==undefined);
+  if(cities.length){
+   const selectedRow=cities.find(row=>filter.selected&&row.items.some(i=>i.id===filter.selected));
+   if(selectedRow){const pad=.05;map_.fit([selectedRow.lon-pad,selectedRow.lat-pad,selectedRow.lon+pad,selectedRow.lat+pad])}
+   else if(filter.region){const lons=cities.map(x=>x.lon),lats=cities.map(x=>x.lat),pad=.2;map_.fit([Math.min(...lons)-pad,Math.min(...lats)-pad,Math.max(...lons)+pad,Math.max(...lats)+pad])}
+   else map_.fit([16.7,47.6,22.7,49.7]);
+  }
+  if(onlyRelated&&filter.selected)loadSelected();
+  const counts={};items.forEach(i=>{const r=cityRegion[i.city];counts[r]=(counts[r]||0)+1});
+  const bar=html('div','map-region-filter');
+  Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([region,count])=>{const b=html('button',region+' '+count,filter.region===region?'active':'');b.setAttribute('aria-pressed',String(filter.region===region));b.onclick=()=>{filter.region=filter.region===region?null:region;rerender()};bar.append(b)});
+  target.append(bar);
+  if(full){const picker=html('select');picker.setAttribute('aria-label','Vybrať incident');picker.append(html('option','Všetky incidenty'));picker.children[0].value='';
+   items.forEach(item=>{const option=html('option',item.city+' · '+item.symptom);option.value=item.id;picker.append(option)});
+   picker.value=filter.selected||'';picker.onchange=()=>{filter.selected=picker.value||null;rerender()};target.append(picker)}
+  if(filter.selected&&window.DrRouteScreen){const openRoute=html('button','Trasa incidentu a spoločná úloha','text-button');openRoute.onclick=()=>window.DrRouteScreen.open(filter.selected);target.append(openRoute)}
+  target.append(html('p','Rovnaká mapa ako na obrazovke Mapa. Číslo pri obci je počet ukážkových incidentov; poloha je stred obce, nie presné miesto poruchy. Predvolene sa pri vybranom incidente zobrazuje len on a jeho možné súvislosti.','caption'),html('p','© prispievatelia OpenStreetMap. Pri výpadku internetu sa zobrazí schematická náhrada. Mapa siete: stožiare a vedenia z OpenStreetMap sú len podklad.','caption'));
+  return;
+ }
+ const picked=[...new Set(items.filter(i=>!interactive||(filter.region&&cityRegion[i.city]===filter.region)).map(i=>i.city))];if(window.DrCityMap&&(!interactive||filter.region)&&picked.length){picked.forEach(c=>DrCityMap.render(target,c,items.filter(i=>i.city===c)));return}const root=svg('svg',{viewBox:'45 -20 680 350',role:'group','aria-label':interactive?'Kraje Slovenska podľa počtu incidentov, vyberte kraj pre filtrovanie':'Kraj vybranej situácie'});target.append(root);if(!regions)return;const counts={};items.forEach(i=>{const r=cityRegion[i.city];counts[r]=(counts[r]||0)+1});const max=Math.max(1,...Object.values(counts));const positions={Bratislavský:[17.15,48.35],Trnavský:[17.58,48.2],Nitriansky:[18.25,48.08],Trenčiansky:[18.3,48.87],Žilinský:[19.35,49.22],Banskobystrický:[19.65,48.48],Prešov:[21.2,49.13],Košický:[21.15,48.55]};regions.forEach((r,i)=>{const n=counts[r.name]||0,g=svg('g',interactive?{class:'region'+(filter.region===r.name?' selected':''),tabindex:'0',role:'button','aria-label':`${r.name} kraj: ${n} incidentov`}:{class:'region','aria-label':`${r.name} kraj${n?' · vybraná oblasť':''}`});g.append(svg('title',{},interactive?`${r.name} kraj: ${n} incidentov`:`${r.name} kraj${n?' · vybraná oblasť':''}`));r.rings.forEach(ring=>g.append(svg('path',{d:path(ring),fill:['#eeeeee','#FCE4F0','#f58abd','#E20074'][Math.min(n,3)],stroke:'#ffffff','stroke-width':'1.5'})));if(positions[r.name]){const [x,y]=project(positions[r.name]);if(interactive)g.append(svg('text',{x,y,'text-anchor':'middle',class:'region-label'},String(n))); const names={Žilinský:'Žilina',Banskobystrický:'B. Bystrica',Prešov:'Prešov',Košický:'Košice'};if(names[r.name])g.append(svg('text',{x,y:y+16,'text-anchor':'middle',class:'region-name'},names[r.name]))}const select=()=>{filter.region=r.name;rerender();if(full)document.getElementById('country-back').click()};if(interactive){g.onclick=select;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select()}}};root.append(g)});if(outline)outline.rings.forEach(ring=>root.append(svg('path',{d:path(ring),fill:'none',stroke:'#8f004a','stroke-width':'1','pointer-events':'none'})))}
  const formatDate=d=>{const [y,m,day]=d.split('-');return `${day}.${m}.${y}`};
  function chart(items,type,label,key){const panel=html('section',undefined,'panel chart-panel');panel.append(html('h2',label),html('p','Denný vývoj · os Y: '+unit(5,key),'caption'));const days={};items.filter(x=>x.type===type).forEach(x=>x.daily.forEach(d=>days[d.date]=(days[d.date]||0)+d.count));const dates=Object.keys(days).sort(), vals=dates.map(d=>days[d]), max=Math.max(1,...vals), root=svg('svg',{viewBox:'0 0 360 105',role:'img','aria-label':`Denný vývoj: ${label}, ${unit(5,key)}`});root.append(svg('line',{x1:34,y1:75,x2:350,y2:75,stroke:'#cccccc'}),svg('text',{x:2,y:20},String(max)),svg('text',{x:18,y:78},'0'));if(dates.length){root.append(svg('polyline',{points:vals.map((v,i)=>`${34+i*316/Math.max(1,vals.length-1)},${75-v/max*58}`).join(' '),fill:'none',stroke:'#e20074','stroke-width':2}),svg('text',{x:34,y:96},formatDate(dates[0])),svg('text',{x:350,y:96,'text-anchor':'end'},formatDate(dates[dates.length-1])))}panel.append(root);return panel}
  function renderDetailChart(items,filter,choose,openDaily){

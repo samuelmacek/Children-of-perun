@@ -48,6 +48,16 @@ def dataset_symptom_rows(ds):
     return symptom_rows(Engine(ds).ctx)
 
 
+def situation_points():
+    """Map coordinates for the incident list; separate so the list shape stays stable."""
+    from web.topology import city_point
+    out = {}
+    for identifier, (city, *_rest) in SITUATIONS.items():
+        lat, lon = city_point(city)
+        out[identifier] = {'lat': lat, 'lon': lon}
+    return out
+
+
 def situation_list():
     # Only the initial symptom table is used: no diagnoses or investigation outcomes.
     items = []
@@ -70,6 +80,7 @@ def investigate_situation(identifier, step=0, disabled=None):
     if disabled is None:
         disabled = ('city',) if identifier == 'g6' else ()
     result = investigate(case, step, disabled, seed=seed, situation=scenario)
+    result['id'] = identifier
     result['title'] = city + ' · ' + symptom
     return result
 
@@ -244,7 +255,11 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
             if pd.isna(time):
                 continue
             kind = cfg.get('kind', table)
-            events.append({'date': str(time)[:10], 'entity': str(row.get(cfg.get('entity', ''), '')), 'kind': sk.event(str(row.get(kind, kind))), 'detail': sk.event(' | '.join(str(row.get(c, '')) for c in cfg.get('detail', []))), 'source': sk.SOURCES[src.name]})
+            events.append({'date': str(time)[:10], 'time': str(time)[11:16], 'table': table,
+                           'entity': str(row.get(cfg.get('entity', ''), '')),
+                           'kind': sk.event(str(row.get(kind, kind))),
+                           'detail': sk.event(' | '.join(str(row.get(c, '')) for c in cfg.get('detail', []))),
+                           'source': sk.SOURCES[src.name]})
     # Symptom records are provided for entity-specific history, not hidden sources.
     records = []
     if not symptom.empty:
@@ -254,6 +269,11 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                    for _, row in symptom.iterrows()]
     rep['status_reasons'] = [sk.reason(x) for x in rep['status_reasons']]
     rep['missing_data'] = [{'source': x['source'], 'title': sk.SOURCES[x['source']], 'why': sk.reason(x['why'])} for x in rep['missing_data']]
+    # The open-world next step is derived from the localized missing data, so
+    # the operator sees Slovak titles rather than English source names.
+    from drhouse.core.openworld import next_question
+    rep['next_action'] = sk.next_action(next_question(
+        {'status': rep['status'], 'missing_data': rep['missing_data']}, rep['phase']))
     rep['verdict_name'] = sk.NAMES.get(inv.verdict, rep['verdict_name'])
     # Compare each measured fact with the posterior-weighted rival mixture.
     support = []
@@ -262,8 +282,33 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
             continue
         llr = eng.log_lr(inv.verdict, measured, inv.final.posterior)
         if llr > 0:
-            support.append({'obs': obs, 'text': sk.evidence(obs, measured), 'llr': llr,
-                            'against_rivals': not measured.result.value})
+            item = {'obs': obs, 'text': sk.evidence(obs, measured), 'llr': llr,
+                    'against_rivals': not measured.result.value}
+            if not measured.result.value:
+                # A supporting "No" is only convincing when the leader expects
+                # "No" more than a rival does.  Explain that expectation, never
+                # just reprint the measurement.
+                try:
+                    leader_p = eng.expects(inv.verdict, obs)
+                    rivals = [(h, eng.expects(h, obs)) for h in eng.hyps
+                              if h not in (inv.verdict, 'unknown')]
+                    best = max(rivals, key=lambda pair: pair[1]) if rivals else None
+                    leader_name = sk.NAMES.get(inv.verdict, eng.hyps[inv.verdict].get('name', inv.verdict))
+                    if best and best[1] > leader_p:
+                        rival_name = sk.NAMES.get(best[0], eng.hyps[best[0]].get('name', best[0]))
+                        item['why_supports'] = (
+                            f'„Áno“ táto príčina neočakáva (očakávanie {round(leader_p * 100)} %), '
+                            f'kým alternatíva {rival_name} ho očakáva výrazne viac '
+                            f'({round(best[1] * 100)} %). Preto odpoveď „nie“ podporuje '
+                            f'{leader_name}.')
+                    elif leader_p < 0.5:
+                        item['why_supports'] = (
+                            f'„Áno“ je pre {leader_name} nepravdepodobné '
+                            f'(očakávanie {round(leader_p * 100)} %), preto odpoveď „nie“ '
+                            'podporuje túto príčinu.')
+                except (KeyError, TypeError, ValueError):
+                    pass
+            support.append(item)
     support.sort(key=lambda item: -item['llr'])
     rejected = []
     for rival in rep['rejected']:
@@ -276,7 +321,8 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
         rejected.append({'name': sk.NAMES.get(rival['id'], rival.get('name', rival['id'])), 'facts': facts})
     rep['rejected'] = rejected
     rep['support'] = support
-    report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected','support')}
+    report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected','support',
+                                  'phase','next_action','coverage','unexplained','quality','sensitivity','composite')}
     report['anchoring'] = (_anchoring(eng, inv)
                            if step >= 0 and any(m.result.value is not None for m in inv.measured.values())
                            else None)
@@ -331,9 +377,24 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                 frame = ds.tables[name]
                 values = frame.groupby(frame['time'].dt.strftime('%Y-%m-%d')).size()
                 chart_series.append({'id': name, 'table': name, 'rows': [{'date': str(day), 'value': int(v)} for day, v in values.items()]})
+    def obs_table(obs):
+        definition = (getattr(eng, 'obs_defs', {}) or {}).get(obs, {}) or {}
+        params = definition.get('params', {}) or {}
+        table = params.get('table') or params.get('ref_table')
+        if not table and definition.get('primitive') == 'concentration':
+            table = invspec.get('table')
+        if not table and definition.get('primitive') in ('time_of_day_share', 'symptom_value_share'):
+            table = spec['table']
+        return table
+
+    def finding_items(obs_ids):
+        return [{'obs': o, 'text': sk.evidence(o, inv.measured.get(o)), 'table': obs_table(o)}
+                for o in obs_ids if o in inv.measured]
+
     history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
                 'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
                 'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured],
+                'finding_items': finding_items(r.new_obs),
                 # why the engine picks the next source: expected information gain of each candidate
                 'choice': [{'title': sk.SOURCES.get(k, k), 'gain': round(float(v), 3), 'chosen': k == r.next_source}
                            for k, v in sorted(r.eig.items(), key=lambda kv: -kv[1]) if isfinite(v)]}
@@ -341,16 +402,30 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
     from web.decision_view import decision_view
     decision = decision_view(eng, inv, active, rep['status'], symptom[spec['entity']].nunique() if not symptom.empty else 0,
                              {'hero_dsl': 'line', 'cell_gps': 'cell', 'churn_sms': 'customer'}[case])
-    return {'decision': _json_safe(decision), 'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
-            'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
-            'discriminators': discriminators,
-            'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
-            'report': report,
-            'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
-            'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
-            'daily': daily, 'records': records, 'events': events, 'chart_series': chart_series, 'unit': UNITS[case],
-            'symptom_table': spec['table'], 'symptom_entity': spec['entity'], 'symptom_source': spec['source'],
-            'event_tables': [{'table': table, 'source': sk.SOURCES[src.name]} for table in ds.meta.get('timeline', {}) if table != spec['table'] and (src := original.source_of(table)) and src.name in active]}
+    state = {'decision': _json_safe(decision), 'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
+             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
+             'discriminators': discriminators,
+             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
+             'report': report,
+             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
+             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
+             'daily': daily, 'records': records, 'events': events, 'chart_series': chart_series, 'unit': UNITS[case],
+             'symptom_table': spec['table'], 'symptom_entity': spec['entity'], 'symptom_source': spec['source'],
+             'event_tables': [{'table': table, 'source': sk.SOURCES[src.name]} for table in ds.meta.get('timeline', {}) if table != spec['table'] and (src := original.source_of(table)) and src.name in active]}
+    from web.analytics import analytics_view
+    enabled = {k: k not in disabled for k in original.sources}
+    state['analytics'] = _json_safe(analytics_view(
+        state=state, eng=eng, inv=inv, ds=ds, original=original,
+        active=active, enabled=enabled, matrix=matrix))
+    return state
+
+
+def route_situation(identifier, step=0, disabled=None):
+    """Sample transport route for the map; the cause follows the engine status."""
+    from web.topology import related_situations, route_view
+    state = investigate_situation(identifier, step, disabled)
+    return route_view(state, identifier=identifier,
+                      related=related_situations(identifier))
 
 
 def markdown(data):

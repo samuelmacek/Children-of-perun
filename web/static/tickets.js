@@ -342,7 +342,7 @@ function showTicket(id){return draw('ticket-detail',async()=>{
    else {const go=button(s.required?'Prejsť na opravy':'Pridať opravu',()=>{const add=work.querySelector('.ticket-add');if(!s.required&&add)add.open=true;work.scrollIntoView({behavior:'smooth',block:'start'});if(!s.required)add?.querySelector('input')?.focus({preventScroll:true})},'primary');actions.append(go)}
   }
   const location=(t.description||'').match(/\(miesto (\d+)\)/);
-  if(location&&window.DrPlaces?.openById){actions.append(button('Zobraziť lokalitu',async()=>{try{await window.DrPlaces.openById(Number(location[1]))}catch(e){say('Lokalitu sa nepodarilo načítať.')}},'secondary'))}
+  if(location&&window.DrPlaces?.openById){actions.append(button('Zobraziť lokalitu',async()=>{try{await window.DrPlaces.openById(Number(location[1]))}catch(e){say('Lokalitu sa nepodarilo načítať.')}},'secondary'));if(window.DrRouteScreen){actions.append(button('Trasa na mape',async()=>{try{const response=await fetch('/api/places/detail?id='+Number(location[1]));if(!response.ok)throw Error();const place=await response.json();window.DrRouteScreen.openPlace(place)}catch(e){say('Trasu sa nepodarilo otvoriť.')}},'secondary'))}}
   else if(!location&&writer()&&external){actions.append(button('Priradiť lokalitu',()=>{external.scrollIntoView({behavior:'smooth',block:'start'});external.querySelector('input[type=search]')?.focus({preventScroll:true})},'secondary'))}
   if(actions.childElementCount)summary.append(actions);
  }

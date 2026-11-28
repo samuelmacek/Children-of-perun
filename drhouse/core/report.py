@@ -98,6 +98,14 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
 
     status_dict = investigation_status(eng, inv)
 
+    from .composite import evaluate as composite_evaluate
+    from .evidence import summary as quality_summary
+    from .sensitivity import analyse as sensitivity_analyse
+
+    quality_records = eng.evidence_quality()
+    sensitivity = sensitivity_analyse(eng, measured, win)
+    composite = composite_evaluate(eng, measured, inv)
+
     return {
         **status_dict,
         "case": inv.case.get("title"),
@@ -117,6 +125,12 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         "stop_round": inv.stop_round(),
         "house": inv.final.critique,
         "data_quality": eng.ds.quality,
+        "quality": {
+            "summary": quality_summary(quality_records),
+            "measurements": quality_records,
+        },
+        "sensitivity": sensitivity,
+        "composite": composite,
         "onset": str(eng.ctx.onset) if eng.ctx.onset is not None else None,
         "affected": eng.ctx.affected,
         "windows": len(eng.ctx.windows),
@@ -179,6 +193,20 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
                 f"      expected {k['expected']} for \"{k['question']}\", got {k['answer']}: {k['evidence']}"
             )
     L.append(f"ACTION: {rep['action']}" if diagnosed else "ACTION: investigate the suspected causes and collect additional evidence.")
+    L.append(f"PHASE: {rep.get('phase')} - {rep.get('next_action')}")
+    q = rep.get("quality") or {}
+    qs = q.get("summary") or {}
+    if qs.get("flagged"):
+        L.append(f"EVIDENCE QUALITY: {qs['flagged']}/{qs['measurements']} measurements flagged {qs['by_flag']}")
+        for rec in q.get("measurements", []):
+            if rec["flags"] and "not_measurable" not in rec["flags"]:
+                L.append(f"   - {rec['obs']}: {', '.join(rec['flags'])} (factor {rec['factor']})")
+    sens = rep.get("sensitivity") or {}
+    if sens.get("summary"):
+        L.append(f"SENSITIVITY: {sens['summary']}")
+    comp = rep.get("composite") or {}
+    if comp.get("claimable"):
+        L.append(f"COMPOSITE: {comp['reason']}")
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
         L += [f"   - {q}" for q in rep["data_quality"]]

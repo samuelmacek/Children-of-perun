@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 let initial='';try{initial=decodeURIComponent(location.hash.slice(1))}catch(e){}
-const WITH_SITUATION={investigation:'investigation','result-screen':'result',tools:'tools','data-screen':'data',analytics:'analytics','history-screen':'history'};
+const WITH_SITUATION={investigation:'investigation','result-screen':'result',tools:'tools','data-screen':'data',analytics:'analytics','history-screen':'history','route-screen':'route'};
 const PLAIN={start:'start','country-view':'country',proof:'proof','places-screen':'places','simulate-screen':'simulate'};
 const DETAILS={'Časová os prípadu':'incident-timeline','Zdroje':'sources-button','Hypotézy a dôkazy':'details','Záznamy':'records','Môj záver':'conclusion-open','Postrehy AI':'analyst-open','Správa':'report','Mapa lokality':'map-expand'};
 let restoring=Boolean(initial)&&initial!=='detail'&&initial!=='start';
@@ -40,6 +40,7 @@ async function restore(){
     else if(name==='tools')openTools();
     else if(name==='data')openData();
     else if(name==='analytics')showScreen('analytics');
+    else if(name==='route')window.DrRouteScreen?.open(caseId);
     else if(name==='history')$('history-open').click();
    }
   }
