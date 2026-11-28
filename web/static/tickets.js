@@ -12,7 +12,12 @@ const TERMINAL=['CLOSED','CANCELLED','ARCHIVED'], ACTIVE=['OPEN','IN_PROGRESS'];
 const TICKET_FILTERS={open:['Otvorené',s=>s.group!=='done'],todo:['Vyžadujú zásah',s=>s.group==='todo'],waiting:['Čakajú na opravu',s=>s.group==='waiting'],done:['Vyriešené',s=>s.group==='done'],all:['Všetky',()=>true]};
 const TASK_FILTERS={open:['Aktívne',t=>ACTIVE.includes(t.status)],done:['Hotové',t=>t.status==='DONE'],failed:['Neúspešné a zrušené',t=>t.status==='FAILED'||t.status==='CANCELLED'],all:['Všetky',()=>true]};
 
-let role='supervisor', tab='tickets', current=null, sequence=0, notice=null, confirming=null, creating=false, search='';
+const LEVEL={critical:['Kritická','crit'],high:['Vysoká','warn'],medium:['Stredná','brand'],low:['Nízka','neutral']};
+const SEVERITIES=[['','Neurčená (odhadne sa z popisu)'],['4','Kritická'],['3','Vysoká'],['2','Stredná'],['1','Nízka']];
+const tags=/\s*\((?:miesto|zavaznost) \d+\)/g;
+const withSeverity=(description,value)=>{const clean=(description||'').replace(/\s*\(zavaznost \d+\)/g,'').trim();return value?(clean+'\n(zavaznost '+value+')').trim():clean};
+const levelPill=rank=>rank?pill('Závažnosť: '+LEVEL[rank.level][0],LEVEL[rank.level][1]):null;
+let role='supervisor', tab='tickets', current=null, sequence=0, notice=null, confirming=null, creating=false, search='', sort='priority';
 const filters={tickets:'open',tasks:'open'}, keys={}, drafts={};
 try{const saved=localStorage.getItem('nodus-role');if(ROLE_NAME[saved])role=saved}catch(e){}
 const boss=()=>role==='supervisor', writer=()=>role!=='viewer';
@@ -50,22 +55,35 @@ function say(value,tone='error'){const screen=visible();if(!screen)return;const 
 // Draw a screen from fresh server data. A newer request always wins over an older one.
 async function draw(screen,build){
  const n=++sequence,root=$(roots[screen]);
+ // Only an empty screen shows a placeholder, so a reload after an action does not jump.
+ if(!root.childElementCount)root.replaceChildren(el('div','ticket-card ticket-loading',text('p','Načítavajú sa aktuálne údaje…')));
  try{const parts=await build();if(n!==sequence)return;const message=node('p',undefined,'ticket-message');message.setAttribute('role','status');root.replaceChildren(message,...parts.filter(Boolean))}
  catch(e){if(n!==sequence)return;root.replaceChildren(el('div','ticket-card empty',text('p',e.message),button('Skúsiť znova',()=>refresh())))}
 }
 // Run a write. On success reload and say what happened. On failure keep what the user typed (except on a conflict).
 async function act(control,fn,success,reloadOnError=false){
  if(control.dataset.busy)return;control.dataset.busy='1';control.disabled=true;
+ const form=control.closest('form'),draftKey=form?.dataset.draft,values=draftKey?Array.from(form.querySelectorAll('input, textarea, select')).map(x=>({value:x.value,checked:x.checked})):null;
  try{await fn();await refresh();if(success)say(success,'success')}
- catch(e){if(e.status===409||reloadOnError)await refresh();say(e.message)}
+ catch(e){
+  if(e.status===409||reloadOnError){
+   await refresh();
+   if(values){
+    const root=$(roots[visible()]),restored=Array.from(root.querySelectorAll('form')).find(x=>x.dataset.draft===draftKey);
+    if(restored){restored.closest('details')?.setAttribute('open','');Array.from(restored.querySelectorAll('input, textarea, select')).forEach((x,i)=>{if(values[i]!==undefined){x.value=values[i].value;if(x.type==='checkbox')x.checked=values[i].checked;x.dispatchEvent(new Event('input'));if(x.tagName==='SELECT')x.dispatchEvent(new Event('change'))}})}
+    else{const saved=area();saved.value=values.map(x=>x.value).join('\n');saved.setAttribute('aria-label','Zachovaný rozpísaný text');root.append(el('div','ticket-card',text('h3','Rozpísaný text'),note('Aktuálny stav už formulár neumožňuje zobraziť. Text môžete skopírovať.'),saved))}
+   }
+  }
+  say(e.message);
+ }
  delete control.dataset.busy;control.disabled=false;
 }
 function refresh(){if(!current)return list();return current.type==='ticket'?showTicket(current.id):showTask(current.id)}
 function open(screen){showScreen(screen);$('nav-tickets').setAttribute('aria-current','page')}
 function leave(){notice=null;confirming=null}
-function openList(){leave();current=null;open('tickets-screen');return list()}
-function openTicket(id){leave();current={type:'ticket',id};open('ticket-detail');$('ticket-detail-content').replaceChildren(note('Načítavam…'));return showTicket(id)}
-function openTask(id){leave();current={type:'task',id};open('task-detail');$('task-detail-content').replaceChildren(note('Načítavam…'));return showTask(id)}
+function openList(name){if(name){tab=name;search=''}leave();current=null;open('tickets-screen');return list()}
+function openTicket(id){leave();current={type:'ticket',id};open('ticket-detail');window.DrRoute?.set('ticket/'+id);$('ticket-detail-content').replaceChildren();return showTicket(id)}
+function openTask(id){leave();current={type:'task',id};open('task-detail');window.DrRoute?.set('task/'+id);$('task-detail-content').replaceChildren();return showTask(id)}
 const link=(type,id,label,cls='text-button')=>button(label,()=>type==='ticket'?openTicket(id):openTask(id),cls);
 
 // What a ticket needs next, derived only from what the server returned.
@@ -93,42 +111,54 @@ function rowCard(onOpen,main,side){const b=button(undefined,onOpen,'ticket-card 
 
 function list(){
  ['tickets','tasks'].forEach(name=>$('tab-'+name).setAttribute('aria-pressed',String(tab===name)));
+ if(!$('tickets-screen').hidden)window.DrRoute?.set(tab);
  return draw('tickets-screen',async()=>{
   const kindOfList=tab,isTickets=kindOfList==='tickets',base=isTickets?'/api/tickets':'/api/tasks';
   const details=await Promise.all((await api('GET',base)).map(r=>api('GET',base+'/'+r.id)));
   const definitions=isTickets?TICKET_FILTERS:TASK_FILTERS;
-  const rows=details.map(r=>isTickets?{...r,s:situation(r)}:r).reverse();
+  // Priority is an extra: the list still works when it cannot be computed.
+  const triage=isTickets?await api('GET','/api/triage').catch(()=>null):null;
+  const ranks=new Map((triage?.ranked||[]).map((r,i)=>[r.id,{...r,position:i}]));
+  const rows=details.map(r=>isTickets?{...r,s:situation(r)}:r);
   const key=r=>isTickets?r.s:r;
   const items=el('div','ticket-list');
   const paint=()=>{
    const [,match]=definitions[filters[kindOfList]],query=search.trim().toLowerCase();
    const shown=rows.filter(r=>match(key(r))&&(!query||('#'+r.id+' '+r.title).toLowerCase().includes(query)));
+   const place_=r=>ranks.get(r.id)?.position??1e9;
+   shown.sort((a,b)=>sort==='priority'&&isTickets?place_(a)-place_(b)||b.id-a.id:sort==='oldest'?a.id-b.id:sort==='title'?a.title.localeCompare(b.title,'sk')||b.id-a.id:sort==='updated'?(b.updated_at||'').localeCompare(a.updated_at||'')||b.id-a.id:b.id-a.id);
    if(!shown.length){items.replaceChildren(el('div','ticket-card empty',text('p',!rows.length?(isTickets?'Zatiaľ žiadne tickety.':'Zatiaľ žiadne tasky.'):'Tomuto výberu nič nezodpovedá.'),!rows.length&&isTickets?note('Vytvorte ticket tlačidlom hore, alebo priamo z výsledku vyšetrovania incidentu.'):null));return}
    items.replaceChildren(...shown.map(r=>{
-    if(isTickets)return rowCard(()=>openTicket(r.id),[text('span','#'+r.id,'ticket-id'),text('strong',r.title),text('span',r.s.next,'ticket-next')],[pill(r.s.label,r.s.tone),progress(r.s)]);
+    if(isTickets){const rank=ranks.get(r.id),why=rank?.reasons.length?text('span','Prečo: '+rank.reasons.slice(0,3).map(x=>x.text).join(' · '),'ticket-why'):null;
+     const item=rowCard(()=>openTicket(r.id),[text('span','#'+r.id,'ticket-id'),text('strong',r.title),text('span',r.s.next,'ticket-next'),why].filter(Boolean),[levelPill(rank),pill(r.s.label,r.s.tone),progress(r.s)].filter(Boolean));if(rank)item.classList.add('level-'+rank.level);return item}
     const affected=r.links.filter(l=>l.would_close_on_confirm).length;
     return rowCard(()=>openTask(r.id),[text('span','#'+r.id+' · '+KIND[r.kind],'ticket-id'),text('strong',r.title),text('span',r.links.length?'Prepojené tickety: '+r.links.length+(affected?' · po potvrdení sa uzavrie: '+affected:''):'Nepripojené k žiadnemu ticketu','ticket-next')],[pill(TASK[r.status],taskTone(r.status)),r.confirmation?text('small','Oprava potvrdená'):null]);
    }));
   };
   const find=input(isTickets?'Hľadať ticket':'Hľadať task');find.type='search';find.setAttribute('aria-label',find.placeholder);find.value=search;find.oninput=()=>{search=find.value;paint()};
-  const bar=el('div','ticket-toolbar',chips(definitions,rows.map(key),filters[kindOfList],id=>{filters[kindOfList]=id;list()}),find);
+  const order=select([...(isTickets&&triage?[['priority','Podľa závažnosti']]:[]),['newest','Najnovšie'],['oldest','Najstaršie'],['updated','Naposledy upravené'],['title','Podľa názvu']],sort==='priority'&&!(isTickets&&triage)?'newest':sort);order.onchange=()=>{sort=order.value;paint()};
+  const bar=el('div','ticket-toolbar',chips(definitions,rows.map(key),filters[kindOfList],id=>{filters[kindOfList]=id;list()}),el('div','ticket-list-controls',field('Hľadať',find),field('Zoradiť',order)));
+  const stats=isTickets?[[rows.filter(r=>r.s.group==='todo').length,'Vyžadujú zásah','todo'],[rows.filter(r=>r.s.group==='waiting').length,'Čakajú na opravu','waiting'],[rows.filter(r=>r.s.group==='done').length,'Vyriešené','done']]:[[rows.filter(r=>ACTIVE.includes(r.status)).length,'Aktívne tasky','open'],[rows.filter(r=>r.status==='DONE').length,'Hotové','done'],[rows.filter(r=>r.status==='FAILED'||r.status==='CANCELLED').length,'Neúspešné a zrušené','failed']];
+  const overview=el('section','ticket-overview',...stats.map(([count,label,id])=>{const b=button(undefined,()=>{filters[kindOfList]=id;list()},'ticket-stat');b.append(text('strong',String(count)),text('span',label));return b}));overview.setAttribute('aria-label','Prehľad');
+  const shared=(triage?.clusters||[]).map(group=>window.DrClusters.card(group,{headers:()=>({'X-User':'samko','X-Role':role,'X-Project':'demo'}),canConfirm:writer(),openTicket,reload:openTask}));
   const start=writer()?button(creating?'Zavrieť formulár':isTickets?'+ Nový ticket':'+ Nový task',()=>{creating=!creating;list()},creating?'secondary':'primary'):note('Ako pozorovateľ môžete údaje iba čítať.');
   paint();
-  return [el('div','ticket-intro',text('p',isTickets?'Nahlásené problémy. Ticket sa uzavrie sám, keď sú potvrdené všetky jeho povinné opravy.':'Práce, ktoré riešia tickety. Jedna oprava môže vyriešiť viac ticketov naraz.'),start),creating&&writer()?(isTickets?newTicketForm():newTaskForm()):null,bar,items];
+  return [el('div','ticket-intro',text('p',isTickets?'Nahlásené problémy. Ticket sa uzavrie sám, keď sú potvrdené všetky jeho povinné opravy.':'Práce, ktoré riešia tickety. Jedna oprava môže vyriešiť viac ticketov naraz.'),start),overview,creating&&writer()?(isTickets?newTicketForm():newTaskForm()):null,...shared,bar,items,isTickets&&triage?note('Závažnosť počítajú pravidlá z popisu, veku, porúch v okolí a ručného zadania. Váhy sú návrh na ukážku.'):null];
  });
 }
 
 function newTicketForm(){
  const title=input('napr. Výpadok internetu, Kvetná 5/9'),description=area('Čo sa deje, koho sa to týka, odkedy'),repair=input('napr. Vymeniť chybný zdroj v rozvádzači');
  const required=check('Ticket sa uzavrie po potvrdení tejto opravy',boss()?'Oprava bude povinná.':'Povinnú opravu môže určiť iba supervízor.',boss(),!boss());
- const send=submit('Vytvoriť ticket'),made={};
- const form=el('form','ticket-card ticket-form',text('h3','Nový ticket'),field('Aký je problém? (povinné)',title),field('Popis (voliteľný)',description),field('Aká oprava ho má vyriešiť? (voliteľné)',repair,'Môžete ju doplniť aj neskôr.'),required.view,el('div','ticket-row',send));
+ const send=submit('Vytvoriť ticket'),made={},severity=select(SEVERITIES,'');
+ const form=el('form','ticket-card ticket-form',text('h3','Nový ticket'),field('Aký je problém? (povinné)',title),field('Popis (voliteľný)',description),field('Závažnosť',severity),field('Aká oprava ho má vyriešiť? (voliteľné)',repair,'Môžete ju doplniť aj neskôr.'),required.view,el('div','ticket-row',send));
+ form.dataset.draft='new-ticket';
  form.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){say('Napíšte, aký je problém.');title.focus();return}
   act(send,async()=>{
    // "made" survives a failed step, so a retry does not create duplicates.
-   made.ticket=made.ticket||await api('POST','/api/tickets',{title:title.value.trim(),description:description.value.trim()});
+   made.ticket=made.ticket||await api('POST','/api/tickets',{title:title.value.trim(),description:withSeverity(description.value,severity.value)});
    if(repair.value.trim()){made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:repair.value.trim()});await api('POST','/api/links',{ticket_id:made.ticket.id,task_id:made.task.id,role:required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})}
-   creating=false;current={type:'ticket',id:made.ticket.id};open('ticket-detail');
+   creating=false;current={type:'ticket',id:made.ticket.id};open('ticket-detail');window.DrRoute?.set('ticket/'+made.ticket.id);
   },'Ticket je vytvorený.');
  };
  return form;
@@ -136,6 +166,7 @@ function newTicketForm(){
 function newTaskForm(){
  const title=input('napr. Preveriť napájanie v rozvádzači'),kind=kindSelect(),send=submit('Vytvoriť task');
  const form=el('form','ticket-card ticket-form',text('h3','Nový task'),field('Čo treba urobiť? (povinné)',title),field('Typ',kind,'Iba potvrdená oprava vie uzavrieť ticket.'),el('div','ticket-row',send));
+ form.dataset.draft='new-task';
  form.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){say('Napíšte, čo treba urobiť.');title.focus();return}act(send,async()=>{await api('POST','/api/tasks',{kind:kind.value,title:title.value.trim()});creating=false},'Task je vytvorený. Pripojte ho k ticketu v jeho detaile.')};
  return form;
 }
@@ -153,6 +184,7 @@ function confirmForm(task,cancel){
  if(p.reason_code)impact.append(note(REASON[p.reason_code]||p.reason));
  const send=submit(p.would_close.length?'Potvrdiť a uzavrieť '+plural(p.would_close.length,'ticket','tickety','ticketov'):'Potvrdiť úspešnú opravu');
  const form=el('form','ticket-form ticket-confirm',field('Ako bola oprava overená (povinné)',words,'Tento text ostane pri tickete ako jeho riešenie.'),impact,el('div','ticket-row',send,cancel?button('Zrušiť',cancel,'plain'):null));
+ form.dataset.draft='confirm-'+task.id;
  form.onsubmit=e=>{e.preventDefault();if(!words.value.trim()){say('Napíšte, ako bola oprava overená.');words.focus();return}
   act(send,async()=>{const result=await api('POST',`/api/tasks/${task.id}/confirm`,{expected_version:task.version,verification_note:words.value.trim()},{'Idempotency-Key':keys[slot]});delete drafts[slot];confirming=null;notice={result,name}});
  };
@@ -197,7 +229,31 @@ function history(entries,taskNames){
  };
  const items=el('ol','ticket-timeline');
  [...entries].reverse().forEach(a=>items.append(el('li',a.origin==='SYSTEM'?'system':'',text('strong',sentence(a)),a.reason?text('span','„'+a.reason+'“'):null,text('small',when(a.created_at)+' · '+(a.origin==='SYSTEM'?'automaticky po potvrdení od '+a.actor:a.actor)))));
- return el('section','ticket-card',text('h3','História'),entries.length?items:note('Zatiaľ bez zmien.'));
+ return el('details','ticket-card ticket-history',text('summary','História'),entries.length?items:note('Zatiaľ bez zmien.'));
+}
+
+// Editable fields are sent with the version that was displayed to the user.
+function editTicket(t){
+ const title=input(),description=area();title.value=t.title;
+ const markers=t.description.match(tags)||[];
+ description.value=t.description.replace(tags,'');
+ const send=submit('Uložiť zmeny');
+ const form=el('form','ticket-form',field('Názov',title),field('Popis',description,markers.length?'Priradené miesto a ručná závažnosť zostanú zachované.':null),el('div','ticket-row',send));form.dataset.draft='edit-ticket-'+t.id;
+ form.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){title.focus();say('Zadajte názov ticketu.');return}act(send,()=>api('PATCH','/api/tickets/'+t.id,{title:title.value.trim(),description:description.value+markers.join(''),expected_version:t.version}),'Ticket je upravený.')};
+ const box=el('details','ticket-card ticket-edit',text('summary','Upraviť ticket'),form);
+ const options=TERMINAL.includes(t.status)?(t.status==='ARCHIVED'?[]:['ARCHIVED']):['OPEN','IN_PROGRESS','PENDING_APPROVAL','CANCELLED','ARCHIVED'].filter(x=>x!==t.status);
+ if(options.length&&(t.status!=='PENDING_APPROVAL'||boss())){
+  const status=select([[t.status,TICKET[t.status]],...options.map(x=>[x,TICKET[x]])],t.status),save=submit('Zmeniť stav','secondary');
+  const statusForm=el('form','ticket-form',field('Stav ticketu',status,'Uzavretie vyžaduje samostatnú akciu s dôvodom.'),save);
+  statusForm.onsubmit=e=>{e.preventDefault();if(status.value===t.status)return;act(save,()=>api('PATCH','/api/tickets/'+t.id,{status:status.value,expected_version:t.version}),'Stav ticketu je zmenený.')};box.append(statusForm);
+ }
+ return box;
+}
+function editTask(t){
+ const title=input(),kind=select([['REPAIR','Oprava'],['DIAGNOSTIC','Diagnostika']],t.kind),outcome=area();title.value=t.title;outcome.value=t.outcome||'';
+ const send=submit('Uložiť zmeny'),form=el('form','ticket-form',field('Názov',title),field('Typ',kind,'Zmena typu zruší platné potvrdenie. Povinnú opravu nemožno zmeniť na diagnostiku.'),field('Výsledok',outcome),send);form.dataset.draft='edit-task-'+t.id;
+ form.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){title.focus();say('Zadajte názov tasku.');return}const changes={title:title.value.trim(),outcome:outcome.value,expected_version:t.version};if(kind.value!==t.kind)changes.kind=kind.value;act(send,()=>api('PATCH','/api/tasks/'+t.id,changes),'Task je upravený.')};
+ return el('details','ticket-card ticket-edit',text('summary','Upraviť task'),form);
 }
 
 function showTicket(id){return draw('ticket-detail',async()=>{
@@ -206,9 +262,10 @@ function showTicket(id){return draw('ticket-detail',async()=>{
  const names=Object.fromEntries(tasks.map(x=>[x.id,x.title]));
  const form=confirming&&t.links.some(l=>l.task.id===confirming)?await api('GET','/api/tasks/'+confirming):null;
 
- const header=el('div','ticket-header',el('div','',text('span','Ticket #'+t.id,'ticket-id'),text('h2',t.title),t.description?text('p',t.description.replace(/\s*\(miesto \d+\)/,''),'ticket-description'):null),pill(s.label,s.tone));
+ const header=el('div','ticket-header',el('div','',text('span','Ticket #'+t.id,'ticket-id'),text('h2',t.title),t.description?.replace(tags,'').trim()?text('p',t.description.replace(tags,'').trim(),'ticket-description'):null),pill(s.label,s.tone));
  const stage=t.status==='CLOSED'?4:s.required&&s.done===s.required?3:s.required?2:1;
  const steps=el('ol','ticket-steps',...['Nahlásený','Oprava určená','Oprava potvrdená','Uzavretý'].map((label,i)=>{const li=node('li',label,i<stage?'done':i===stage?'now':'');if(i===stage)li.setAttribute('aria-current','step');return li}));
+ const metadata=el('div','ticket-meta',text('span','Automatické uzatváranie: '+(t.auto_close_enabled?'zapnuté':'vypnuté')),t.updated_at?text('span','Aktualizované: '+when(t.updated_at)):null);
 
  // One card that answers "why is this still open and what do I do now", or "how was it solved".
  let summary=null;
@@ -237,8 +294,10 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   else{
    const actions=el('div','ticket-row');
    if(boss()&&task.kind==='REPAIR'&&!terminal&&['OPEN','IN_PROGRESS','DONE'].includes(task.status)&&!(required&&l.satisfied))actions.append(button('Potvrdiť, že oprava pomohla',()=>{confirming=task.id;notice=null;refresh()},required?'primary':'secondary'));
-   if(!terminal)actions.append(...taskActions(task));
-   if(writer()&&(!required||boss()))actions.append(twice('Odpojiť','Naozaj odpojiť?',()=>api('DELETE','/api/links',pair),'Task je odpojený od ticketu.'));
+   const extra=[];
+   if(!terminal)extra.push(...taskActions(task));
+   if(writer()&&(!required||boss()))extra.push(twice('Odpojiť','Naozaj odpojiť?',()=>api('DELETE','/api/links',pair),'Task je odpojený od ticketu.'));
+   if(extra.length)actions.append(el('details','ticket-more',text('summary','Viac'),el('div','ticket-more-actions',...extra)));
    if(actions.childElementCount)card.append(actions);
   }
   work.append(card);
@@ -249,6 +308,7 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   const required=check('Hneď nastaviť ako povinnú opravu',boss()?'':'Môže iba supervízor.',boss()&&!s.required,!boss());
   kind.onchange=()=>{required.view.hidden=kind.value!=='REPAIR'};
   const create=el('form','ticket-form',field('Nová práca',title),el('div','ticket-row',field('Typ',kind),required.view),el('div','ticket-row',add));
+  create.dataset.draft='new-work-'+t.id;
   create.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){say('Napíšte, čo treba urobiť.');title.focus();return}act(add,async()=>{made.task=made.task||await api('POST','/api/tasks',{kind:kind.value,title:title.value.trim()});await api('POST','/api/links',{ticket_id:t.id,task_id:made.task.id,role:kind.value==='REPAIR'&&required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})},'Práca je pridaná.')};
   const box=el('details','ticket-card ticket-add',text('summary','+ Pridať prácu'),create);
   box.open=!t.links.length;
@@ -265,19 +325,43 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   const closed=t.status==='CLOSED',reason=area(closed?'napr. Zákazník stále hlási výpadok':'napr. Duplicitné hlásenie');
   const send=submit(closed?'Znovu otvoriť':'Zavrieť ručne','secondary');
   const manageForm=el('form','ticket-form',field('Dôvod (povinný)',reason,closed?'Po znovuotvorení sa ticket už sám neuzavrie, kým to nepovolíte.':'Použite, keď ticket netreba riešiť potvrdenou opravou.'),el('div','ticket-row',send));
+  manageForm.dataset.draft='manage-ticket-'+t.id;
   manageForm.onsubmit=e=>{e.preventDefault();if(!reason.value.trim()){say('Zadajte dôvod.');reason.focus();return}act(send,async()=>{await api('POST',`/api/tickets/${t.id}/${closed?'reopen':'close'}`,{reason:reason.value.trim(),expected_version:t.version});notice=null},closed?'Ticket je znovu otvorený.':'Ticket je zavretý.')};
   manage=el('details','ticket-card',text('summary',closed?'Problém pretrváva? Znovu otvoriť':'Zavrieť bez opravy'),manageForm);
  }
+ const edit=writer()?editTicket(t):null;
  // The chosen place is stored in the description, so no database change is needed.
  const assign=(control,p)=>act(control,()=>api('PATCH','/api/tickets/'+t.id,{description:['Miesto: '+[p.name,p.district?'okres '+p.district:'',p.region?p.region+' kraj':''].filter(Boolean).join(', ')+' (miesto '+p.id+')',t.description].filter(Boolean).join('\n'),expected_version:t.version}),'Miesto je priradené.');
  const external=window.DrPlaces?.ticketEvidence(t,writer()&&!terminal,assign);
- return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,summary,work,external),el('aside','ticket-side',manage,history(audit,names)))];
+ // These controls only navigate to existing workflows; they do not change ticket state.
+ if(summary&&!terminal){
+  const actions=el('div','ticket-row ticket-next-actions');
+  if(writer() && !((t.status==='PENDING_APPROVAL'||!t.auto_close_enabled)&&!boss())){
+   const needsDecision=(t.status==='PENDING_APPROVAL' || !t.auto_close_enabled) && boss();
+   if(needsDecision && manage){const go=button('Prejsť na rozhodnutie',()=>{manage.open=true;manage.scrollIntoView({behavior:'smooth',block:'start'})},'secondary');actions.append(go)}
+   else {const go=button(s.required?'Prejsť na opravy':'Pridať opravu',()=>{const add=work.querySelector('.ticket-add');if(!s.required&&add)add.open=true;work.scrollIntoView({behavior:'smooth',block:'start'});if(!s.required)add?.querySelector('input')?.focus({preventScroll:true})},'primary');actions.append(go)}
+  }
+  const location=(t.description||'').match(/\(miesto (\d+)\)/);
+  if(location&&window.DrPlaces?.openById){actions.append(button('Zobraziť lokalitu',async()=>{try{await window.DrPlaces.openById(Number(location[1]))}catch(e){say('Lokalitu sa nepodarilo načítať.')}},'secondary'))}
+  else if(!location&&writer()&&external){actions.append(button('Priradiť lokalitu',()=>{external.scrollIntoView({behavior:'smooth',block:'start'});external.querySelector('input[type=search]')?.focus({preventScroll:true})},'secondary'))}
+  if(actions.childElementCount)summary.append(actions);
+ }
+
+ const rank=terminal?null:(await api('GET','/api/triage').catch(()=>null))?.ranked.find(r=>r.id===t.id);
+ let priorityBox=null;
+ if(rank){
+  const why=el('ul','ticket-reasons',...rank.reasons.map(r=>el('li','',text('span',r.text),text('strong','+'+r.points))));
+  priorityBox=el('section','ticket-card',el('div','ticket-header',text('h3','Závažnosť'),levelPill(rank)),text('p','Skóre: '+rank.score,'ticket-note'),rank.reasons.length?why:note('Žiadne pravidlo zvyšujúce závažnosť sa neuplatnilo.'));
+  if(writer()){const manual=select(SEVERITIES,rank.manual?String(rank.manual):'');manual.onchange=()=>act(manual,()=>api('PATCH','/api/tickets/'+t.id,{description:withSeverity(t.description,manual.value),expected_version:t.version}),'Závažnosť je uložená.',true);priorityBox.append(field('Zadať ručne',manual,'Ručné zadanie je spodná hranica, pravidlá ju môžu zvýšiť.'))}
+ }
+ return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,metadata,summary,work,external),el('aside','ticket-side',priorityBox,edit,manage,history(audit,names)))];
 })}
 
 function showTask(id){return draw('task-detail',async()=>{
  const [t,audit,tickets]=await Promise.all([api('GET','/api/tasks/'+id),api('GET','/api/audit?entity=task&id='+id),api('GET','/api/tickets')]);
  const header=el('div','ticket-header',el('div','',text('span',KIND[t.kind]+' #'+t.id,'ticket-id'),text('h2',t.title)),pill(TASK[t.status],taskTone(t.status)));
  const main=el('div','ticket-main',header);
+ if(t.outcome)main.append(el('section','ticket-card',text('h3','Výsledok'),text('p',t.outcome,'ticket-description')));
  if(t.confirmation)main.append(el('section','ticket-card ticket-solved',text('h3','Potvrdená oprava'),text('p',t.confirmation.verification_note,'ticket-solution'),note(t.confirmation.confirmed_by+' · '+when(t.confirmation.confirmed_at))));
  // A finished repair is offered again only when some ticket is still open (for example after reopening).
  const useful=t.status!=='DONE'||t.preview.would_close.length||t.preview.skipped.some(x=>x.reason_code!=='TERMINAL_STATE');
@@ -291,8 +375,9 @@ function showTask(id){return draw('task-detail',async()=>{
   linked.append(el('div','ticket-card ticket-form',field('Ďalší ticket',pick),el('div','ticket-row',attach)));
  }
  main.append(linked);
- const actions=taskActions(t);
- return [outcome(),el('div','ticket-layout',main,el('aside','ticket-side',actions.length?el('section','ticket-card',text('h3','Stav práce'),el('div','ticket-row',...actions)):null,history(audit,{[t.id]:t.title})))];
+ const actions=taskActions(t),primaryAction=!t.preview.confirmable?actions.shift():null;
+ if(primaryAction)main.append(el('div','ticket-row',primaryAction));
+ return [outcome(),el('div','ticket-layout',main,el('aside','ticket-side',writer()?editTask(t):null,actions.length?el('details','ticket-card ticket-more',text('summary','Viac'),el('div','ticket-more-actions',...actions)):null,history(audit,{[t.id]:t.title})))];
 })}
 
 // From a finished investigation: a ticket plus a linked repair task. The supervisor decides whether it is required.
@@ -319,5 +404,5 @@ $('nav-tickets').onclick=()=>{tab='tickets';search='';creating=false;openList()}
 ['tickets','tasks'].forEach(name=>$('tab-'+name).onclick=()=>{tab=name;search='';creating=false;list()});
 $('ticket-back').onclick=()=>{tab='tickets';openList()};
 $('task-back').onclick=()=>{tab='tasks';openList()};
-window.DrTickets={resultButton,openTicket};
+window.DrTickets={resultButton,openTicket,openTask,openList};
 })();

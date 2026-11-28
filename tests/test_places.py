@@ -55,3 +55,12 @@ def test_infrastructure_is_classified_cached_and_partial_answers_are_refused(mon
     assert sorted(p['kind'] for p in result['points']) == ['mast', 'substation'] and len(result['lines']) == 1
     monkeypatch.setattr(places, '_fetch', None)  # the second read comes from disk
     assert places.infrastructure(village['id']) == result
+
+
+def test_overview_labels_largest_places_first_and_adds_localities_when_zoomed():
+    country = places.in_view('16.8,47.7,22.6,49.65', limit=5)
+    assert [p['name'] for p in country][:2] == ['Bratislava', 'Košice']
+    assert all(p['kind'] == 'obec' for p in country)
+    assert any(p['kind'] == 'cast' for p in places.in_view('19.6,48.7,19.75,48.78', villages_too=True))
+    assert places.api('/api/places/view', {'box': ['nonsense']})[0] == 404
+

@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 from drhouse.external.http import tls_context
 from drhouse.external.models import IncidentContext
 from drhouse.external.service import run_providers
+from web import netlayers
 
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get('NEXUS_PLACES_CACHE') or ROOT.parent / 'data' / 'places_cache')
@@ -93,6 +94,21 @@ def distance_km(lat1, lon1, lat2, lon2):
     return 6371 * math.hypot(x, math.radians(lat2 - lat1))
 
 
+def in_view(box, villages_too=False, limit=60):
+    """The most populous places inside "west,south,east,north", for labelling the overview map."""
+    west, south, east, north = (float(x) for x in box.split(','))
+    if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+        raise ValueError('Invalid map area')
+    found = []
+    for place in places():  # already ordered by population
+        if (west <= place['lon'] <= east and south <= place['lat'] <= north
+                and (place['kind'] == 'obec' or villages_too)):
+            found.append(dict(place))
+            if len(found) >= limit:
+                break
+    return found
+
+
 def parts(identifier, limit=30):
     """Nearby localities from the offline list, nearest first."""
     place = get(identifier)
@@ -138,10 +154,10 @@ def boundary(identifier):
     return result
 
 
-def _overpass(query):
+def _overpass(query, timeout=45):
     for attempt, url in enumerate(OVERPASS):
         try:
-            return _fetch(url, {'data': query}, 45)
+            return _fetch(url, {'data': query}, timeout)
         except Unavailable:
             if attempt == len(OVERPASS) - 1:
                 raise
@@ -222,12 +238,49 @@ def weather(identifier, providers=None, start=''):
     return {key: value.to_dict() for key, value in run_providers(context, providers).items()}
 
 
+def country():
+    """Outline of Slovakia, used to blank out everything around it."""
+    cached = CACHE / 'country.json'
+    if cached.is_file():
+        return json.loads(cached.read_text(encoding='utf-8'))
+    url = NOMINATIM + '?' + urlencode({'country': 'Slovakia', 'format': 'jsonv2', 'polygon_geojson': 1,
+                                       'polygon_threshold': 0.0008, 'limit': 1})
+    found = _fetch(url, timeout=25)
+    shape = found[0].get('geojson', {}) if found else {}
+    if shape.get('type') == 'Polygon':
+        rings = [shape['coordinates'][0]]
+    elif shape.get('type') == 'MultiPolygon':
+        rings = [polygon[0] for polygon in shape['coordinates']]
+    else:
+        raise Unavailable('Country outline missing')
+    result = {'rings': rings}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    temporary = cached.with_suffix('.tmp')
+    temporary.write_text(json.dumps(result), encoding='utf-8')
+    temporary.replace(cached)
+    return result
+
+
+def network(layer):
+    """Nationwide masts, substations or power lines from OpenStreetMap, cached after the first download."""
+    try:
+        return netlayers.national(layer, lambda query: _overpass(query, 120), CACHE)
+    except netlayers.Unavailable as exc:
+        raise Unavailable(str(exc)) from exc
+
+
 def api(path, params):
     """Return (status, payload) for /api/places* requests."""
     get_one = lambda key: params.get(key, [''])[0]
     try:
         if path == '/api/places':
             return 200, search(get_one('q'))
+        if path == '/api/places/network':
+            return 200, network(get_one('layer'))
+        if path == '/api/places/country':
+            return 200, country()
+        if path == '/api/places/view':
+            return 200, in_view(get_one('box'), get_one('all') == '1')
         if path == '/api/places/detail':
             return 200, get(get_one('id'))
         if path == '/api/places/parts':

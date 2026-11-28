@@ -208,6 +208,8 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                         {k: v for k, v in full.measured.items() if k in measured_ids}, rounds)
     rep = build_report(eng, inv)
     active = set(inv.final.sources)
+    from web.discriminators import discriminating_observations
+    discriminators = discriminating_observations(eng, inv, active)
     matrix = evidence_matrix(eng, inv)
     suspects = []
     for h, score in sorted(inv.final.posterior.items(), key=lambda x: -x[1]):
@@ -338,6 +340,7 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                for i, r in enumerate(rounds)]
     return {'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
+            'discriminators': discriminators,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
             'report': report,
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
