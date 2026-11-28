@@ -102,5 +102,28 @@ Current top single-feature accuracy (`manifest.leakage_audit`):
 Shortcut accuracies are in-sample upper bounds for a one-rule classifier. Report benchmark results next to these numbers.
 
 ### What would really improve the data (needs new real downloads, not done)
-1. TelecomTS: other normal captures from the same public dataset (other zones/apps, mobility) so that normal and jamming share coverage and application.
+1. TelecomTS: other normal captures from the same public dataset (other zones/apps, mobility) so that normal and jamming share coverage and application. *(Done in v2.2 below.)*
 2. Huawei `dataset_4` / `alarm/*.tar.gz`: usable only for unlabeled context, not as benchmark cases.
+
+---
+
+## 7️⃣ v2.2 multi-domain expansion (2026‑11‑28)
+
+Expanded from **1,059 records (3 domains, 6 fault categories)** to **3,972 records (6 domains, 28 categories, 14.44 MB)** with strictly **0 cross-split time overlaps** (`train=2,767`, `val=553`, `test=551`, `embargo=101`; `fault=2,447`, `normal=1,525`).
+
+| Domain | Source(s) | Records | Categories / Coverage | License |
+|---|---|---:|---|---|
+| **telecomts** (extended) | `scripts/download_telecomts.py --extended` (16 JSONL files across Zones A/B/C, File/Twitch/YouTube, mobile) | 2,471 | 11 fault classes (`rf_jamming`, co-channel mild/severe, buffer overflow, antenna failure, faulty RF filters, congestion gradual/spike, Doppler severe, faulty handover, resource allocation bug) + 2 normal (`normal_congestion`, `normal_operation`) | MIT |
+| **telco_5g_faults** (new) | `scripts/download_telco_5g_faults.py` (`greenwich157/telco-5G-data-faults`) | 705 | 5 structured 4G/5G NetOps categories (`core_signaling`, `ran_radio`, `transport_backhaul`, `hardware_power`, `mobility_handover`) | Apache-2.0 |
+| **optical** | `external/optical_failure/{Hard,Soft}Failure_dataset.csv` | 354 | Hard/soft optical failures + normal (InRete Lab / ARNO) | Public Research (Sant'Anna) |
+| **huawei** | `external/huawei/csl_espk/dataset_{1,2,3,5,6}` | 211 | Telecom alarm storms (`alarm_storm`) | MIT |
+| **optical_soft** (new) | `scripts/download_optical_soft.py` (Khan et al., IEEE/Optica JOCN 2023) | 194 | 5 physical optical soft-failure classes (Classes 1–5) + length-matched normal | Public Research (JOCN 2023) |
+| **cisco_telemetry** (new) | `scripts/download_cisco_telemetry.py` (`cisco-ie/telemetry`, Big-DAMA'18) | 37 | Real IOS-XR IP/core router streaming telemetry (`bgp_session_clear`, `port_flap`, `normal_operation`) | CDLA-Permissive-1.0 |
+
+### Additional adapters (outside supervised unified splits)
+* **Sleeping Cell KPI (`drhouse/data/sleeping_cell.py`, `scripts/download_sleeping_cell.py`)**: ACM TOSN 2022 real 11-day LTE KPI trace (3 cells, 51 KPIs) used as an unlabelled stress-test adapter for silent outages without alarms.
+* **Huawei NetOp TeleLogs (`scripts/download_telelogs.py`)**: optional loader built into `build_unified_dataset.py` (HF-gated MIT dataset; set `HF_TOKEN` and run `python scripts/download_telelogs.py` to include automatically).
+
+### Engine benchmark results on newly integrated real domains (no tuning on labels)
+* **`optical_soft_bench`** (`drhouse/eval/optical_soft_bench.py`, 5 soft-failure classes, `n=97`): **`diag_ok=79.4%`**, **`diag_wrong=0.0%`**, **`sel_prec=100.0%`**, `undet=20.6%`, `first_imp=39.2%`, `contra=0`.
+* **`cisco_bench`** (`drhouse/eval/cisco_bench.py`, BGP Clear vs Port Flap vs Congestion trap, `n=22`): **`diag_ok=68.2%`**, **`diag_wrong=4.5%`**, **`sel_prec=93.8%`**, `undet=27.3%`, `first_imp=0.0%`, `contra=0`.

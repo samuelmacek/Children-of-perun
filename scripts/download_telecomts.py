@@ -27,6 +27,22 @@ DEFAULT_FILES: tuple[str, ...] = (
     "normal/stationary/Zone_A/congestion/File/processed/chunked.jsonl",
 )
 
+EXTENDED_FILES: tuple[str, ...] = (
+    "anomalous/jammer/Twitch/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_A/File/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_A/Twitch/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_A/YouTube/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_B/File/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_B/Twitch/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_B/YouTube/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_C/File/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_C/Twitch/processed/chunked.jsonl",
+    "anomalous/synthetic/Zone_C/YouTube/processed/chunked.jsonl",
+    "normal/stationary/Zone_B/congestion/File/processed/chunked.jsonl",
+    "normal/stationary/Zone_C/congestion/File/processed/chunked.jsonl",
+    "normal/mobile/File/processed/chunked.jsonl",
+)
+
 EXTRA_NORMAL_FILES: tuple[str, ...] = (
     "normal/stationary/Zone_A/no_congestion/File/processed/chunked.jsonl",
 )
@@ -94,11 +110,14 @@ def build_summary_csv(jsonl_paths: list[Path], out_csv: Path) -> int:
 def download_telecomts(
     out_dir: Path,
     include_full_normal: bool = False,
+    include_extended: bool = False,
     force: bool = False,
     fetcher: Callable[[str], bytes] = download_bytes,
 ) -> dict[str, int]:
     """Download TelecomTS files into out_dir and build summary.csv."""
     files = list(DEFAULT_FILES)
+    if include_extended:
+        files.extend(EXTENDED_FILES)
     if include_full_normal:
         files.extend(EXTRA_NORMAL_FILES)
 
@@ -130,6 +149,11 @@ def main(argv: list[str] | None = None) -> None:
         help="also download the large (~108 MB) no_congestion normal split",
     )
     parser.add_argument(
+        "--extended",
+        action="store_true",
+        help="also download additional TelecomTS fault classes, zones, and mobile/Twitch traces",
+    )
+    parser.add_argument(
         "--force",
         action="store_true",
         help="re-download files even if they already exist locally",
@@ -138,6 +162,7 @@ def main(argv: list[str] | None = None) -> None:
     stats = download_telecomts(
         out_dir=args.out,
         include_full_normal=args.include_full_normal,
+        include_extended=args.extended,
         force=args.force,
     )
     print(

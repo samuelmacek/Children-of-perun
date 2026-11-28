@@ -460,6 +460,21 @@ def build_optical(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 
+_TELECOMTS_FAULT_MAP: Dict[str, Tuple[str, str, str, str]] = {
+    "Jamming": ("rf_jamming", "rf_jamming_interference", "cell_congestion_or_weak_signal", "critical"),
+    "Co-Channel Interference (Mild)": ("co_channel_interference_mild", "co_channel_interference_mild", "normal_rf_fluctuation", "minor"),
+    "Co-Channel Interference (Severe)": ("co_channel_interference_severe", "co_channel_interference_severe", "weak_coverage_or_congestion", "critical"),
+    "Buffer Overflow (Gradual Buildup)": ("buffer_overflow", "buffer_overflow_gradual", "normal_5g_congestion", "major"),
+    "Antenna Failure": ("antenna_failure", "antenna_hardware_failure", "weak_coverage_zone", "critical"),
+    "Faulty RF Filters (Temporal)": ("faulty_rf_filters", "faulty_rf_filters_temporal", "transient_rf_noise", "major"),
+    "High Network Congestion (Gradual Buildup)": ("high_congestion_gradual", "high_network_congestion_gradual", "normal_peak_traffic", "major"),
+    "High Network Congestion (Sudden Spike)": ("high_congestion_spike", "high_network_congestion_spike", "normal_burst_traffic", "major"),
+    "Doppler Shift (Severe)": ("doppler_shift_severe", "doppler_shift_severe", "weak_coverage_or_interference", "major"),
+    "Faulty Handover Algorithm (Too Frequent)": ("faulty_handover", "faulty_handover_ping_pong", "mobility_edge_fading", "major"),
+    "Resource Allocation Bugs": ("resource_allocation_bug", "resource_allocation_scheduler_bug", "cell_congestion", "major"),
+}
+
+
 def _process_telecomts_file(
     jsonl_path: Path,
     subdomain: str,
@@ -480,14 +495,25 @@ def _process_telecomts_file(
         is_fault = bool(anomaly.get("exists", False))
 
         if is_fault:
-            fault_cat = "rf_jamming"
-            root_cause = "rf_jamming_interference"
-            obvious = "cell_congestion_or_weak_signal"
-            severity = "critical"
+            raw_type = str(anomaly.get("type") or "Jamming").strip()
+            if raw_type in _TELECOMTS_FAULT_MAP:
+                fault_cat, root_cause, obvious, severity = _TELECOMTS_FAULT_MAP[raw_type]
+            else:
+                slug = "".join(c.lower() if c.isalnum() else "_" for c in raw_type).strip("_") or "telecomts_fault"
+                fault_cat = slug
+                root_cause = slug
+                obvious = "cell_congestion_or_weak_signal"
+                severity = "major"
         else:
-            fault_cat = "normal_congestion"
-            root_cause = "normal_5g_congestion"
-            obvious = "normal_5g_congestion"
+            cong_flag = str(labels.get("congestion", "Yes")).strip().lower()
+            if cong_flag == "no":
+                fault_cat = "normal_operation"
+                root_cause = "normal_5g_operation"
+                obvious = "normal_5g_operation"
+            else:
+                fault_cat = "normal_congestion"
+                root_cause = "normal_5g_congestion"
+                obvious = "normal_5g_congestion"
             severity = "normal"
 
         neutral_subdomain = f"5g_ran_{application.lower()}"
@@ -567,13 +593,11 @@ def build_telecomts(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
     incident_counter: Dict[str, int] = defaultdict(int)
     records = []
     base = data_dir / "external" / "telecomts"
-    jam_file = base / "anomalous" / "jammer" / "File" / "processed" / "chunked.jsonl"
-    jam_yt = base / "anomalous" / "jammer" / "YouTube" / "processed" / "chunked.jsonl"
-    cong = base / "normal" / "stationary" / "Zone_A" / "congestion" / "File" / "processed" / "chunked.jsonl"
-
-    records.extend(_process_telecomts_file(jam_file, "rf_jamming_file", incident_counter, rng, data_dir))
-    records.extend(_process_telecomts_file(jam_yt, "rf_jamming_youtube", incident_counter, rng, data_dir))
-    records.extend(_process_telecomts_file(cong, "normal_congestion", incident_counter, rng, data_dir))
+    # Discover all downloaded chunked.jsonl files deterministically (supports both base 3 and --extended 16)
+    jsonl_files = sorted(base.rglob("chunked.jsonl")) if base.is_dir() else []
+    for jf in jsonl_files:
+        rel_slug = jf.relative_to(base).parent.as_posix().replace("/", "_").lower()
+        records.extend(_process_telecomts_file(jf, rel_slug, incident_counter, rng, data_dir))
     records.sort(
         key=lambda r: (
             r["timestamp_start"],
@@ -910,6 +934,361 @@ def build_huawei(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
 
 
 # --------------------------------------------------------------------------- #
+# Optical Soft-Failure (Khan et al., IEEE/Optica JOCN 2023)
+# --------------------------------------------------------------------------- #
+
+_OPT_SOFT_MAP: Dict[int, Tuple[str, str, str]] = {
+    1: ("soft_class_1_filter_shift", "optical_filter_shift_class1", "major"),
+    2: ("soft_class_2_span2_attenuation", "span2_strong_attenuation_class2", "major"),
+    3: ("soft_class_3_severe_osnr_ber", "span2_severe_osnr_ber_class3", "critical"),
+    4: ("soft_class_4_moderate_ber_deg", "span2_moderate_ber_degradation_class4", "major"),
+    5: ("soft_class_5_light_attenuation", "span2_light_attenuation_class5", "minor"),
+}
+
+
+def build_optical_soft(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
+    csv_path = data_dir / "external" / "optical_soft" / "data.csv"
+    if not csv_path.is_file():
+        return []
+    rows_raw = _load_csv(csv_path)
+    by_ft: Dict[int, List[Tuple[int, Dict[str, float]]]] = defaultdict(list)
+    num_cols = ("A1_Pin", "A1_Pout", "A2_Pin", "A2_Pout", "A3_Pin", "A3_Pout", "A4_Pin", "A4_Pout", "CD", "Q-Factor", "OSNR", "BER")
+    for idx, r in enumerate(rows_raw):
+        ft = _int(r.get("Failure_Type", ""))
+        if ft is None:
+            continue
+        parsed: Dict[str, float] = {}
+        for c in num_cols:
+            v = _float(r.get(c, ""))
+            if v is not None:
+                parsed[c] = v
+        by_ft[ft].append((idx, parsed))
+
+    win_size = 50
+    windows: List[Tuple[int, List[Tuple[int, Dict[str, float]]]]] = []
+    n_fault_wins = 0
+    for ft in sorted(_OPT_SOFT_MAP):
+        items = by_ft.get(ft, [])
+        n_eps = len(items) // win_size
+        for k in range(n_eps):
+            windows.append((ft, items[k * win_size : (k + 1) * win_size]))
+            n_fault_wins += 1
+
+    # Length-matched normal windows (non-overlapping, spread across normal stream)
+    norm_items = by_ft.get(0, [])
+    n_norm_avail = len(norm_items) // win_size
+    if n_norm_avail > 0 and n_fault_wins > 0:
+        pick_idxs = _evenly_spaced_indices(n_norm_avail, n_fault_wins)
+        for k in pick_idxs:
+            windows.append((0, norm_items[k * win_size : (k + 1) * win_size]))
+
+    records: List[Dict[str, Any]] = []
+    rel_src = str(csv_path.relative_to(data_dir).as_posix())
+    for ft, chunk in windows:
+        if not chunk:
+            continue
+        row_first = chunk[0][0]
+        row_last = chunk[-1][0]
+        is_fault = ft != 0
+        if is_fault:
+            fault_cat, root_cause, severity = _OPT_SOFT_MAP[ft]
+            obvious = "receiver_aging_or_transponder_drift"
+        else:
+            fault_cat = "normal_operation"
+            root_cause = "normal_optical_operation"
+            obvious = "normal_optical_operation"
+            severity = "normal"
+
+        def _m(col: str) -> float | None:
+            vals = [d[col] for _, d in chunk if col in d]
+            return _round(sum(vals) / len(vals)) if vals else None
+
+        kpi = {
+            "row_count": len(chunk),
+            "a1_pin_mean": _m("A1_Pin"),
+            "a2_pin_mean": _m("A2_Pin"),
+            "a3_pin_mean": _m("A3_Pin"),
+            "a4_pin_mean": _m("A4_Pin"),
+            "osnr_mean": _m("OSNR"),
+            "q_factor_mean": _m("Q-Factor"),
+            "ber_mean": _m("BER"),
+            "cd_mean": _m("CD"),
+        }
+        s_idxs = _evenly_spaced_indices(len(chunk), 8)
+        sample_points = [
+            {
+                "Timestamp": chunk[i][0],
+                "OSNR": chunk[i][1].get("OSNR"),
+                "Q-Factor": chunk[i][1].get("Q-Factor"),
+                "BER": chunk[i][1].get("BER"),
+                "A2_Pin": chunk[i][1].get("A2_Pin"),
+            }
+            for i in s_idxs
+        ]
+        symptom = (
+            f"Optical testbed QoT telemetry window ({len(chunk)} samples): "
+            f"mean OSNR {kpi['osnr_mean']} dB, Q-Factor {kpi['q_factor_mean']} dB, "
+            f"A2_Pin {kpi['a2_pin_mean']} dBm, BER {kpi['ber_mean']}."
+        )
+        records.append(
+            {
+                "incident_id": "",
+                "source_dataset": "optical_soft_jocn2023",
+                "domain": "optical_soft",
+                "subdomain": "optical_soft_qot",
+                "network_or_segment": "Optical-4Span-Testbed",
+                "timestamp_start": float(row_first),
+                "timestamp_end": float(row_last),
+                "duration_sec": _round(float(row_last - row_first)),
+                "time_unit": "sample_idx",
+                "symptom_summary": symptom,
+                "affected_entities": ["Ampli1", "Ampli2", "Ampli3", "Ampli4", "CoherentRX"],
+                "kpi_summary": kpi,
+                "evidence": {"sample_points": sample_points},
+                "ground_truth": {
+                    "is_fault": is_fault,
+                    "fault_category": fault_cat,
+                    "root_cause": root_cause,
+                    "obvious_explanation": obvious,
+                    "is_hidden_cause": is_fault,
+                    "severity": severity,
+                    "details": {"failure_type_code": ft},
+                },
+                "provenance": {
+                    "source_file": rel_src,
+                    "source_ref": {"row_first": row_first, "row_last": row_last},
+                    "license": "Public Research (Khan et al., IEEE/Optica JOCN 2023)",
+                },
+                "split": "",
+            }
+        )
+
+    records.sort(key=lambda r: (r["timestamp_start"], r["timestamp_end"]))
+    for idx, rec in enumerate(records, start=1):
+        rec["incident_id"] = f"telco-opts-{idx:04d}"
+    return records
+
+
+# --------------------------------------------------------------------------- #
+# Cisco IE Streaming Telemetry (ACM SIGCOMM Big-DAMA'18, CDLA-Permissive-1.0)
+# --------------------------------------------------------------------------- #
+
+
+def build_cisco_telemetry(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
+    summary_path = data_dir / "external" / "cisco_telemetry" / "events_summary.jsonl"
+    if not summary_path.is_file():
+        return []
+    raw = _load_jsonl(summary_path)
+    records: List[Dict[str, Any]] = []
+    for idx, item in enumerate(raw):
+        t0 = float(item["start"])
+        t1 = float(item["end"])
+        duration = max(0.0, t1 - t0)
+        is_fault = bool(item.get("is_fault", False))
+        ev = str(item.get("event", "normal"))
+        m = item.get("metrics", {})
+        if ev == "clearBGP":
+            fault_cat = "bgp_session_clear"
+            root_cause = "bgp_session_clear"
+            obvious = "core_traffic_congestion"
+            severity = "critical"
+        elif ev == "portFlap":
+            fault_cat = "port_flap"
+            root_cause = "port_flap_or_transceiver"
+            obvious = "core_traffic_congestion"
+            severity = "critical"
+        else:
+            fault_cat = "normal_operation"
+            root_cause = "normal_core_operation"
+            obvious = "normal_core_operation"
+            severity = "normal"
+
+        prods = list(item.get("producers", []))
+        kpi = {
+            "row_count": int(item.get("row_count", 0)),
+            "router_count": len(prods),
+            "bgp_neighbor_drop": _round(float(m.get("bgp_neighbor_drop", 0.0))),
+            "active_routes_drop": _round(float(m.get("active_routes_drop", 0.0))),
+            "deleted_routes_max": _round(float(m.get("deleted_routes_max", 0.0))),
+            "carrier_transitions_delta": _round(float(m.get("carrier_transitions_delta", 0.0))),
+            "input_drops_delta": _round(float(m.get("input_drops_delta", 0.0))),
+            "output_drops_delta": _round(float(m.get("output_drops_delta", 0.0))),
+        }
+        symptom = (
+            f"Cisco IOS-XR streaming telemetry window across {len(prods)} routers ({int(duration)}s): "
+            f"BGP neighbor drop={kpi['bgp_neighbor_drop']}, active route drop={kpi['active_routes_drop']}, "
+            f"carrier transitions delta={kpi['carrier_transitions_delta']}, "
+            f"output drops delta={kpi['output_drops_delta']}."
+        )
+        records.append(
+            {
+                "incident_id": "",
+                "source_dataset": "cisco_ie_telemetry",
+                "domain": "cisco_telemetry",
+                "subdomain": "ip_core_routing",
+                "network_or_segment": "Cisco-IOS-XR-SpineLeaf",
+                "timestamp_start": t0,
+                "timestamp_end": t1,
+                "duration_sec": _round(duration),
+                "time_unit": "epoch_s",
+                "symptom_summary": symptom,
+                "affected_entities": prods,
+                "kpi_summary": kpi,
+                "evidence": {"routers": prods, "metrics": kpi},
+                "ground_truth": {
+                    "is_fault": is_fault,
+                    "fault_category": fault_cat,
+                    "root_cause": root_cause,
+                    "obvious_explanation": obvious,
+                    "is_hidden_cause": is_fault,
+                    "severity": severity,
+                    "details": {
+                        "target_node": item.get("node", ""),
+                        "event_subtype": item.get("subtype", ""),
+                    },
+                },
+                "provenance": {
+                    "source_file": str(item.get("source_file", "external/cisco_telemetry/events_summary.jsonl")),
+                    "source_ref": {"event_id": item.get("id", f"cisco_{idx}")},
+                    "license": "CDLA-Permissive-1.0",
+                },
+                "split": "",
+            }
+        )
+
+    records.sort(key=lambda r: (r["timestamp_start"], r["timestamp_end"], r["provenance"]["source_file"]))
+    for idx, rec in enumerate(records, start=1):
+        rec["incident_id"] = f"telco-cisco-{idx:04d}"
+    return records
+
+
+# --------------------------------------------------------------------------- #
+# 4G/5G Mobile Network Faults KB (greenwich157, Apache-2.0)
+# --------------------------------------------------------------------------- #
+
+
+def _categorize_5g_fault(error_text: str, cause_text: str) -> str:
+    txt = f"{error_text} {cause_text}".lower()
+    if any(k in txt for k in ("amf", "smf", "upf", "ausf", "udm", "nrf", "ngap", "n2 ", "n3 ", "n4 ", "pfcp", "pdu", "nas", "core", "ims", "sip", "sctp")):
+        return "core_signaling"
+    if any(k in txt for k in ("handover", "ho ", "mobility", "x2", "xn", "reselection", "tracking area", "paging")):
+        return "mobility_handover"
+    if any(k in txt for k in ("backhaul", "transport", "fiber", "optic", "ip ", "routing", "bgp", "vlan", "mtu", "packet loss", "jitter", "latency", "ethernet")):
+        return "transport_backhaul"
+    if any(k in txt for k in ("power", "fan", "temp", "overheat", "hardware", "board", "psu", "battery", "clock", "gps", "sync")):
+        return "hardware_power"
+    return "ran_radio"
+
+
+def build_telco_5g_faults(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
+    csv_path = data_dir / "external" / "telco_5g_faults" / "faults.csv"
+    if not csv_path.is_file():
+        return []
+    rows = _load_csv(csv_path)
+    records: List[Dict[str, Any]] = []
+    rel_src = str(csv_path.relative_to(data_dir).as_posix())
+    for idx, r in enumerate(rows):
+        err = (r.get("Error") or r.get("\ufeffError") or "").strip()
+        cause = (r.get("Cause") or "").strip()
+        action = (r.get("Action") or "").strip()
+        if not err or not cause:
+            continue
+        cat = _categorize_5g_fault(err, cause)
+        records.append(
+            {
+                "incident_id": f"telco-5gkb-{idx + 1:04d}",
+                "source_dataset": "telco_5g_data_faults",
+                "domain": "telco_5g_faults",
+                "subdomain": "4g_5g_netops",
+                "network_or_segment": "4G-5G-Mobile-Network",
+                "timestamp_start": 0.0,
+                "timestamp_end": 0.0,
+                "duration_sec": 0.0,
+                "time_unit": "relative_s",
+                "symptom_summary": _truncate(err, 400),
+                "affected_entities": ["4G-5G-Network"],
+                "kpi_summary": {"symptom_chars": len(err), "symptom_words": len(err.split())},
+                "evidence": {"error_report": _truncate(err, 400)},
+                "ground_truth": {
+                    "is_fault": True,
+                    "fault_category": cat,
+                    "root_cause": _truncate(cause, 300),
+                    "obvious_explanation": f"generic_{cat}_alarm",
+                    "is_hidden_cause": True,
+                    "severity": "major",
+                    "details": {"recommended_action": _truncate(action, 400)},
+                },
+                "provenance": {
+                    "source_file": rel_src,
+                    "source_ref": {"row": idx},
+                    "license": "Apache-2.0",
+                },
+                "split": "",
+            }
+        )
+    return records
+
+
+# --------------------------------------------------------------------------- #
+# Optional Huawei NetOp TeleLogs (MIT, HF-gated; loaded when present)
+# --------------------------------------------------------------------------- #
+
+
+def build_telelogs(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
+    base = data_dir / "external" / "telelogs"
+    if not base.is_dir():
+        return []
+    records: List[Dict[str, Any]] = []
+    idx = 0
+    for fname in ("train.json", "test.json"):
+        fp = base / fname
+        if not fp.is_file():
+            continue
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        if not isinstance(data, list):
+            continue
+        for row_i, item in enumerate(data):
+            question = str(item.get("question") or item.get("prompt") or "").strip()
+            answer = str(item.get("answer") or item.get("label") or "").strip()
+            if not question or not answer:
+                continue
+            idx += 1
+            records.append(
+                {
+                    "incident_id": f"telco-tlog-{idx:04d}",
+                    "source_dataset": "huawei_telelogs",
+                    "domain": "telelogs",
+                    "subdomain": "5g_drive_test_rca",
+                    "network_or_segment": "5G-gNodeB-DriveTest",
+                    "timestamp_start": 0.0,
+                    "timestamp_end": 0.0,
+                    "duration_sec": 0.0,
+                    "time_unit": "relative_s",
+                    "symptom_summary": _truncate(question, 450),
+                    "affected_entities": ["5G-UE", "5G-gNodeB"],
+                    "kpi_summary": {"prompt_chars": len(question)},
+                    "evidence": {"drive_test_log": _truncate(question, 450)},
+                    "ground_truth": {
+                        "is_fault": True,
+                        "fault_category": f"telelogs_{answer.lower()}",
+                        "root_cause": answer,
+                        "obvious_explanation": "5g_throughput_drop",
+                        "is_hidden_cause": True,
+                        "severity": "major",
+                        "details": {"split_source": fname},
+                    },
+                    "provenance": {
+                        "source_file": str(fp.relative_to(data_dir).as_posix()),
+                        "source_ref": {"row": row_i},
+                        "license": "MIT",
+                    },
+                    "split": "",
+                }
+            )
+    return records
+
+
+# --------------------------------------------------------------------------- #
 # Split handling (stratified by domain & fault_category)
 # --------------------------------------------------------------------------- #
 
@@ -959,49 +1338,100 @@ def _abs(rec: Dict[str, Any]) -> Tuple[float, float]:
     return (float(t.get("start", 0.0)), float(t.get("end", 0.0)))
 
 
+_SHUFFLE_DOMAINS = {"huawei", "telco_5g_faults", "telelogs"}
+
+
+def _time_clusters(recs: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
+    """Partition records from one source file into connected overlapping time clusters."""
+    ordered = sorted(recs, key=lambda r: (_abs(r), str(r.get("incident_id", ""))))
+    clusters: List[List[Dict[str, Any]]] = []
+    cur: List[Dict[str, Any]] = []
+    cur_end = float("-inf")
+    for rec in ordered:
+        s, e = _abs(rec)
+        if not cur or s < cur_end:
+            cur.append(rec)
+            if e > cur_end:
+                cur_end = e
+        else:
+            clusters.append(cur)
+            cur = [rec]
+            cur_end = e
+    if cur:
+        clusters.append(cur)
+    return clusters
+
+
 def assign_splits(records: List[Dict[str, Any]], rng: random.Random) -> None:
     """Leak-free splits.
 
-    * Time-series sources (optical, telecomts): per (domain, root_cause,
-      source_file) windows are ordered by absolute capture time and cut
-      chronologically into train -> val -> test.  Embargo: a window that
-      overlaps in time with a window of the previous split gets
-      ``split = "embargo"`` and is used by no split, so no two windows in
-      different splits share a time range.
-    * Huawei incidents have no per-incident time (only the network's whole
-      alarm log); they are shuffled per network so every network is in every
-      split.
+    * Time-series sources (optical, optical_soft, telecomts, cisco_telemetry):
+      per (domain, root_cause, source_file) windows are ordered by absolute
+      capture time and cut chronologically into train -> val -> test with
+      cumulative time-overlap embargo. If a (domain, root_cause, source_file)
+      group collapses into <3 non-overlapping time clusters (e.g. a short burst
+      in one TelecomTS synthetic file), clusters across all files of that
+      (domain, root_cause) are split chronologically as atomic units so every
+      fault category covers train/val/test with strictly 0 cross-split overlaps.
+    * Non-time-series sources (huawei, telco_5g_faults, telelogs): seeded
+      shuffle per (domain, stratum) so every class appears in every split.
     """
     groups: Dict[Tuple[str, ...], List[Dict[str, Any]]] = defaultdict(list)
     for rec in records:
         if rec["domain"] == "huawei":
             key: Tuple[str, ...] = (rec["domain"], str(rec.get("subdomain", "")))
+        elif rec["domain"] in _SHUFFLE_DOMAINS:
+            key = (rec["domain"], str(rec.get("ground_truth", {}).get("fault_category", "")))
         else:
             key = (rec["domain"], _label(rec), str(rec.get("provenance", {}).get("source_file", "")))
         groups[key].append(rec)
 
+    deferred_clusters: Dict[Tuple[str, str], List[List[Dict[str, Any]]]] = defaultdict(list)
+
     for key in sorted(groups.keys()):
         group = groups[key]
         n = len(group)
-        if key[0] == "huawei":
+        if key[0] in _SHUFFLE_DOMAINS:
             group.sort(key=lambda r: str(r.get("incident_id", "")))
             rng.shuffle(group)
             n_train, n_val = _cut(n)
             for i, rec in enumerate(group):
                 rec["split"] = "train" if i < n_train else "val" if i < n_train + n_val else "test"
             continue
+
+        clusters = _time_clusters(group)
+        if len(clusters) < 3 and len(group) < 25:
+            # Too few non-overlapping spans in a single file: defer to cross-file cluster split
+            deferred_clusters[(key[0], key[1])].extend(clusters)
+            continue
+
         group.sort(key=lambda r: (_abs(r), str(r.get("incident_id", ""))))
         n_train, n_val = _cut(n)
         labels = ["train"] * n_train + ["val"] * n_val + ["test"] * (n - n_train - n_val)
-        # embargo: windows of a later split that overlap in time with the
-        # previous split are excluded from every split (kept, not deleted)
-        for prev, nxt in (("train", "val"), ("val", "test")):
-            prev_end = max((_abs(r)[1] for r, lab in zip(group, labels) if lab == prev), default=float("-inf"))
-            for i, rec in enumerate(group):
-                if labels[i] == nxt and _abs(rec)[0] < prev_end:
-                    labels[i] = EMBARGO
+        train_end = max((_abs(r)[1] for r, lab in zip(group, labels) if lab == "train"), default=float("-inf"))
+        for i, rec in enumerate(group):
+            if labels[i] == "val" and _abs(rec)[0] < train_end:
+                labels[i] = EMBARGO
+        if "val" not in labels:
+            cand_test = [i for i, rec in enumerate(group) if labels[i] == "test" and _abs(rec)[0] >= train_end]
+            if len(cand_test) >= 2:
+                labels[cand_test[0]] = "val"
+        prev_end = max((_abs(r)[1] for r, lab in zip(group, labels) if lab in ("train", "val")), default=float("-inf"))
+        for i, rec in enumerate(group):
+            if labels[i] == "test" and _abs(rec)[0] < prev_end:
+                labels[i] = EMBARGO
         for rec, lab in zip(group, labels):
             rec["split"] = lab
+
+    # Assign atomic time-clusters across source files for bursty classes
+    for (_, _), clist in sorted(deferred_clusters.items()):
+        clist.sort(key=lambda c: (str(c[0].get("provenance", {}).get("source_file", "")), _abs(c[0])))
+        n_cl = len(clist)
+        n_tr, n_va = _cut(n_cl)
+        for ci, cluster in enumerate(clist):
+            lab = "train" if ci < n_tr else "val" if ci < n_tr + n_va else "test"
+            for rec in cluster:
+                rec["split"] = lab
 
 
 def cross_split_overlaps(records: List[Dict[str, Any]]) -> int:
@@ -1011,7 +1441,7 @@ def cross_split_overlaps(records: List[Dict[str, Any]]) -> int:
     for rec in records:
         prov = rec.get("provenance")
         if (
-            rec.get("domain") != "huawei"
+            rec.get("domain") not in _SHUFFLE_DOMAINS
             and isinstance(prov, dict)
             and "abs_time" in prov
             and rec.get("split") != EMBARGO
@@ -1134,7 +1564,15 @@ def validate_records(records: List[Dict[str, Any]]) -> List[str]:
     required_prov_keys = {"source_file", "license"}
     forbidden_evidence_keys = {"root_features", "troubleshooting_ticket", "labels", "affected_kpis"}
 
-    domains = {"optical", "telecomts", "huawei"}
+    domains = {
+        "optical",
+        "optical_soft",
+        "telecomts",
+        "huawei",
+        "cisco_telemetry",
+        "telco_5g_faults",
+        "telelogs",
+    }
     splits = {"train", "val", "test"}
 
     for i, rec in enumerate(records):
@@ -1279,7 +1717,7 @@ def build_manifest(
     licenses = sorted({rec["provenance"]["license"] for rec in records})
 
     manifest = {
-        "schema_version": "2.1",
+        "schema_version": "2.2",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "dataset_file": str(out_path.name),
         "sha256": sha,
@@ -1349,8 +1787,12 @@ def build_dataset(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
     rng = random.Random(42)
     records: List[Dict[str, Any]] = []
     records.extend(build_optical(data_dir, rng))
+    records.extend(build_optical_soft(data_dir, rng))
     records.extend(build_telecomts(data_dir, rng))
     records.extend(build_huawei(data_dir, rng))
+    records.extend(build_cisco_telemetry(data_dir, rng))
+    records.extend(build_telco_5g_faults(data_dir, rng))
+    records.extend(build_telelogs(data_dir, rng))
     neutralize_time(records)
 
     # Deterministic ordering before split assignment
@@ -1360,7 +1802,12 @@ def build_dataset(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
     excluded = [
         {"source": "dataset_4", "reason": "no rca_prior.csv (unlabelled)"},
         {"source": "huawei/alarm/*.tar.gz", "reason": "archive not processed"},
+        {"source": "sleeping_cell/cell_{1,2,3}_KPI_Data.csv", "reason": "unlabelled real LTE trace (used as unsupervised stress-test adapter drhouse.data.sleeping_cell)"},
     ]
+    if not (data_dir / "external" / "telelogs" / "train.json").is_file():
+        excluded.append(
+            {"source": "netop/TeleLogs", "reason": "HF-gated; run scripts/download_telelogs.py with HF_TOKEN to include"}
+        )
     return records, excluded
 
 

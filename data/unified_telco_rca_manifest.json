@@ -1,30 +1,73 @@
 {
-  "schema_version": "2.1",
-  "generated_at": "2026-11-28T17:27:28.490827+00:00",
+  "schema_version": "2.2",
+  "generated_at": "2026-11-28T17:44:19.000152+00:00",
   "dataset_file": "unified_telco_rca.jsonl",
-  "sha256": "a4550b58466ae7451b2d4951e7920d4cf28069e51947432ae328b782e6c3509d",
-  "total_records": 1059,
-  "file_size_bytes": 4040771,
+  "sha256": "033ee0e881343f778e16ab57c932a25316a8158122624258c0688479d5d5c358",
+  "total_records": 3972,
+  "file_size_bytes": 14438435,
   "counts_by_domain": {
+    "cisco_telemetry": 37,
     "huawei": 211,
     "optical": 354,
-    "telecomts": 494
+    "optical_soft": 194,
+    "telco_5g_faults": 705,
+    "telecomts": 2471
   },
   "counts_by_fault_category": {
     "alarm_storm": 211,
-    "normal_congestion": 309,
-    "normal_operation": 177,
+    "antenna_failure": 107,
+    "bgp_session_clear": 16,
+    "buffer_overflow": 138,
+    "co_channel_interference_mild": 146,
+    "co_channel_interference_severe": 114,
+    "core_signaling": 295,
+    "doppler_shift_severe": 86,
+    "faulty_handover": 64,
+    "faulty_rf_filters": 100,
+    "hardware_power": 84,
+    "high_congestion_gradual": 93,
+    "high_congestion_spike": 48,
+    "mobility_handover": 33,
+    "normal_congestion": 927,
+    "normal_operation": 598,
     "optical_hard_failure": 131,
     "optical_soft_failure": 46,
-    "rf_jamming": 185
+    "port_flap": 6,
+    "ran_radio": 190,
+    "resource_allocation_bug": 60,
+    "rf_jamming": 279,
+    "soft_class_1_filter_shift": 20,
+    "soft_class_2_span2_attenuation": 19,
+    "soft_class_3_severe_osnr_ber": 19,
+    "soft_class_4_moderate_ber_deg": 20,
+    "soft_class_5_light_attenuation": 19,
+    "transport_backhaul": 103
   },
   "counts_by_split": {
-    "embargo": 10,
-    "test": 156,
-    "train": 740,
-    "val": 153
+    "embargo": 101,
+    "test": 551,
+    "train": 2767,
+    "val": 553
   },
   "domain_split_matrix": {
+    "cisco_telemetry": {
+      "bgp_session_clear": {
+        "embargo": 1,
+        "test": 1,
+        "train": 11,
+        "val": 3
+      },
+      "normal_operation": {
+        "test": 3,
+        "train": 9,
+        "val": 3
+      },
+      "port_flap": {
+        "test": 1,
+        "train": 4,
+        "val": 1
+      }
+    },
     "huawei": {
       "alarm_storm": {
         "test": 34,
@@ -49,27 +92,150 @@
         "val": 7
       }
     },
+    "optical_soft": {
+      "normal_operation": {
+        "test": 14,
+        "train": 68,
+        "val": 15
+      },
+      "soft_class_1_filter_shift": {
+        "test": 3,
+        "train": 14,
+        "val": 3
+      },
+      "soft_class_2_span2_attenuation": {
+        "test": 3,
+        "train": 13,
+        "val": 3
+      },
+      "soft_class_3_severe_osnr_ber": {
+        "test": 3,
+        "train": 13,
+        "val": 3
+      },
+      "soft_class_4_moderate_ber_deg": {
+        "test": 3,
+        "train": 14,
+        "val": 3
+      },
+      "soft_class_5_light_attenuation": {
+        "test": 3,
+        "train": 13,
+        "val": 3
+      }
+    },
+    "telco_5g_faults": {
+      "core_signaling": {
+        "test": 45,
+        "train": 206,
+        "val": 44
+      },
+      "hardware_power": {
+        "test": 12,
+        "train": 59,
+        "val": 13
+      },
+      "mobility_handover": {
+        "test": 5,
+        "train": 23,
+        "val": 5
+      },
+      "ran_radio": {
+        "test": 29,
+        "train": 133,
+        "val": 28
+      },
+      "transport_backhaul": {
+        "test": 16,
+        "train": 72,
+        "val": 15
+      }
+    },
     "telecomts": {
+      "antenna_failure": {
+        "embargo": 12,
+        "test": 11,
+        "train": 71,
+        "val": 13
+      },
+      "buffer_overflow": {
+        "embargo": 12,
+        "test": 13,
+        "train": 101,
+        "val": 12
+      },
+      "co_channel_interference_mild": {
+        "embargo": 12,
+        "test": 21,
+        "train": 95,
+        "val": 18
+      },
+      "co_channel_interference_severe": {
+        "embargo": 12,
+        "test": 12,
+        "train": 76,
+        "val": 14
+      },
+      "doppler_shift_severe": {
+        "embargo": 6,
+        "test": 2,
+        "train": 67,
+        "val": 11
+      },
+      "faulty_handover": {
+        "embargo": 4,
+        "test": 4,
+        "train": 43,
+        "val": 13
+      },
+      "faulty_rf_filters": {
+        "embargo": 6,
+        "test": 13,
+        "train": 66,
+        "val": 15
+      },
+      "high_congestion_gradual": {
+        "embargo": 6,
+        "test": 12,
+        "train": 63,
+        "val": 12
+      },
+      "high_congestion_spike": {
+        "test": 3,
+        "train": 41,
+        "val": 4
+      },
       "normal_congestion": {
+        "embargo": 18,
+        "test": 132,
+        "train": 648,
+        "val": 129
+      },
+      "normal_operation": {
         "embargo": 6,
         "test": 44,
         "train": 216,
         "val": 43
       },
+      "resource_allocation_bug": {
+        "test": 18,
+        "train": 38,
+        "val": 4
+      },
       "rf_jamming": {
-        "embargo": 4,
-        "test": 26,
-        "train": 129,
-        "val": 26
+        "embargo": 6,
+        "test": 39,
+        "train": 195,
+        "val": 39
       }
     }
   },
   "fault_vs_normal": {
-    "fault": 573,
-    "normal": 486
+    "fault": 2447,
+    "normal": 1525
   },
   "hidden_vs_obvious_faults": {
-    "hidden": 573,
+    "hidden": 2447,
     "obvious": 0
   },
   "observable_fields": [
@@ -93,11 +259,17 @@
     "provenance"
   ],
   "licenses": [
+    "Apache-2.0",
+    "CDLA-Permissive-1.0",
     "MIT",
-    "Public Research (InRete Lab / Sant'Anna)"
+    "Public Research (InRete Lab / Sant'Anna)",
+    "Public Research (Khan et al., IEEE/Optica JOCN 2023)"
   ],
   "provenance": {
     "source_files": [
+      "external/cisco_telemetry/2/bgpclear.csv.zip",
+      "external/cisco_telemetry/3/bgpclear08042017.csv.gz",
+      "external/cisco_telemetry/4/portflaptypes.csv.gz",
       "external/huawei/csl_espk/dataset_1/rca_prior.csv",
       "external/huawei/csl_espk/dataset_2/rca_prior.csv",
       "external/huawei/csl_espk/dataset_3/rca_prior.csv",
@@ -105,9 +277,24 @@
       "external/huawei/csl_espk/dataset_6/rca_prior.csv",
       "external/optical_failure/HardFailure_dataset.csv",
       "external/optical_failure/SoftFailure_dataset.csv",
+      "external/optical_soft/data.csv",
+      "external/telco_5g_faults/faults.csv",
       "external/telecomts/anomalous/jammer/File/processed/chunked.jsonl",
+      "external/telecomts/anomalous/jammer/Twitch/processed/chunked.jsonl",
       "external/telecomts/anomalous/jammer/YouTube/processed/chunked.jsonl",
-      "external/telecomts/normal/stationary/Zone_A/congestion/File/processed/chunked.jsonl"
+      "external/telecomts/anomalous/synthetic/Zone_A/File/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_A/Twitch/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_A/YouTube/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_B/File/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_B/Twitch/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_B/YouTube/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_C/File/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_C/Twitch/processed/chunked.jsonl",
+      "external/telecomts/anomalous/synthetic/Zone_C/YouTube/processed/chunked.jsonl",
+      "external/telecomts/normal/mobile/File/processed/chunked.jsonl",
+      "external/telecomts/normal/stationary/Zone_A/congestion/File/processed/chunked.jsonl",
+      "external/telecomts/normal/stationary/Zone_B/congestion/File/processed/chunked.jsonl",
+      "external/telecomts/normal/stationary/Zone_C/congestion/File/processed/chunked.jsonl"
     ]
   },
   "excluded_sources": [
@@ -118,6 +305,14 @@
     {
       "source": "huawei/alarm/*.tar.gz",
       "reason": "archive not processed"
+    },
+    {
+      "source": "sleeping_cell/cell_{1,2,3}_KPI_Data.csv",
+      "reason": "unlabelled real LTE trace (used as unsupervised stress-test adapter drhouse.data.sleeping_cell)"
+    },
+    {
+      "source": "netop/TeleLogs",
+      "reason": "HF-gated; run scripts/download_telelogs.py with HF_TOKEN to include"
     }
   ],
   "split_strategy": "optical/telecomts: chronological 70/15/15 per (root_cause, source_file) with time-overlap embargo; huawei: seeded shuffle per network (no per-incident time)",
@@ -125,6 +320,32 @@
     "cross_split_time_overlaps": 0,
     "absolute_time_in_observables": false,
     "single_feature_shortcuts": {
+      "cisco_telemetry": {
+        "n": 37,
+        "majority_rate": 0.432,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "evidence.metrics.bgp_neighbor_drop",
+            "accuracy": 0.838
+          },
+          {
+            "feature": "kpi_summary.bgp_neighbor_drop",
+            "accuracy": 0.838
+          },
+          {
+            "feature": "evidence.metrics.active_routes_drop",
+            "accuracy": 0.811
+          },
+          {
+            "feature": "kpi_summary.active_routes_drop",
+            "accuracy": 0.811
+          },
+          {
+            "feature": "duration_sec",
+            "accuracy": 0.757
+          }
+        ]
+      },
       "huawei": {
         "n": 211,
         "majority_rate": 0.275,
@@ -177,29 +398,81 @@
           }
         ]
       },
-      "telecomts": {
-        "n": 494,
-        "majority_rate": 0.626,
+      "optical_soft": {
+        "n": 194,
+        "majority_rate": 0.5,
         "top_single_feature_accuracy": [
           {
+            "feature": "kpi_summary.a2_pin_mean",
+            "accuracy": 0.603
+          },
+          {
+            "feature": "kpi_summary.a3_pin_mean",
+            "accuracy": 0.603
+          },
+          {
+            "feature": "kpi_summary.a4_pin_mean",
+            "accuracy": 0.603
+          },
+          {
+            "feature": "kpi_summary.ber_mean",
+            "accuracy": 0.603
+          },
+          {
+            "feature": "kpi_summary.cd_mean",
+            "accuracy": 0.603
+          }
+        ]
+      },
+      "telco_5g_faults": {
+        "n": 705,
+        "majority_rate": 0.004,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "kpi_summary.symptom_chars",
+            "accuracy": 0.009
+          },
+          {
+            "feature": "kpi_summary.symptom_words",
+            "accuracy": 0.009
+          },
+          {
+            "feature": "affected_entities#len",
+            "accuracy": 0.004
+          },
+          {
+            "feature": "affected_entities#set",
+            "accuracy": 0.004
+          },
+          {
+            "feature": "domain",
+            "accuracy": 0.004
+          }
+        ]
+      },
+      "telecomts": {
+        "n": 2471,
+        "majority_rate": 0.375,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "affected_entities#set",
+            "accuracy": 0.635
+          },
+          {
+            "feature": "evidence.context.mobility",
+            "accuracy": 0.5
+          },
+          {
+            "feature": "evidence.context.zone",
+            "accuracy": 0.5
+          },
+          {
+            "feature": "network_or_segment",
+            "accuracy": 0.5
+          },
+          {
             "feature": "evidence.statistics_compact.RSRP.mean",
-            "accuracy": 1.0
-          },
-          {
-            "feature": "kpi_summary.rsrp_mean",
-            "accuracy": 1.0
-          },
-          {
-            "feature": "evidence.statistics_compact.UL_SNR.mean",
-            "accuracy": 0.951
-          },
-          {
-            "feature": "kpi_summary.ul_snr_mean",
-            "accuracy": 0.951
-          },
-          {
-            "feature": "evidence.statistics_compact.DL_BLER.mean",
-            "accuracy": 0.933
+            "accuracy": 0.491
           }
         ]
       }

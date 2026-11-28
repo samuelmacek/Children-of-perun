@@ -428,9 +428,9 @@ class TestUnifiedDatasetArtifact(unittest.TestCase):
         manifest = unified.load_manifest(self.manifest_path)
         self.assertEqual(manifest["total_records"], len(self.records))
         # Domain counts
-        domain_counts = {d: 0 for d in ("optical", "telecomts", "huawei")}
+        domain_counts = {}
         for r in self.records:
-            domain_counts[r["domain"]] += 1
+            domain_counts[r["domain"]] = domain_counts.get(r["domain"], 0) + 1
         self.assertEqual(domain_counts, manifest["counts_by_domain"])
 
         # Fault category counts
@@ -442,14 +442,25 @@ class TestUnifiedDatasetArtifact(unittest.TestCase):
 
     def test_splits_cover_all_domains(self):
         splits = {"train", "val", "test"}
-        for domain in ("optical", "telecomts", "huawei"):
+        present_domains = sorted({r["domain"] for r in self.records})
+        for required in ("optical", "telecomts", "huawei"):
+            self.assertIn(required, present_domains)
+        for domain in present_domains:
             domain_recs = [r for r in self.records if r["domain"] == domain]
             self.assertTrue(domain_recs, f"No records for domain {domain}")
             rec_splits = {r["split"] for r in domain_recs} - {"embargo"}
             self.assertEqual(rec_splits, splits, f"Domain {domain} missing splits")
 
     def test_incident_id_prefixes_and_no_leak_words(self):
-        prefixes = {"telco-opt-", "telco-5g-", "telco-hw-"}
+        prefixes = {
+            "telco-opt-",
+            "telco-opts-",
+            "telco-5g-",
+            "telco-5gkb-",
+            "telco-hw-",
+            "telco-cisco-",
+            "telco-tlog-",
+        }
         forbidden = {"fault", "normal", "jamming"}
         for r in self.records:
             inc = r["incident_id"]
@@ -499,7 +510,7 @@ class TestUnifiedDatasetArtifact(unittest.TestCase):
 
     def test_dataset_file_size_limit(self):
         size = self.dataset_path.stat().st_size
-        self.assertLess(size, 10 * 1024 * 1024, "Dataset file exceeds 10 MB")
+        self.assertLess(size, 25 * 1024 * 1024, "Dataset file exceeds 25 MB")
 
 
 if __name__ == "__main__":

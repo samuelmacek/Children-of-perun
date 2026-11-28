@@ -20,3 +20,10 @@
 
 ## Poznámky
 - Nové dôvody stavu sú v kontrakte stále anglické texty v `status_reasons`; kľúče kontraktu sa nezmenili.
+- **Vetva `data/unified-v3` (Antigravity, 28. 11. večer):** integrované nové reálne open datasety do `unified_telco_rca.jsonl` v2.2 (**3 972 záznamov, 6 domén, 28 kategórií, 0 time-overlaps**):
+  - `cisco_telemetry` (Cisco IOS-XR Big-DAMA'18, CDLA-Permissive-1.0) + adaptér `drhouse/data/cisco_telemetry.py` + `cisco_bench.py` (**93,8 % sel_prec**, 68,2 % diag_ok, 4,5 % wrong vs 0 % first_imp)
+  - `optical_soft` (Khan et al. JOCN 2023, 5 tried soft failures) + adaptér `drhouse/data/optical_soft.py` + `optical_soft_bench.py` (**100,0 % sel_prec**, 79,4 % diag_ok, 0,0 % wrong vs 39,2 % first_imp)
+  - `telecomts` rozšírený cez `--extended` (16 JSONL, 2 471 záznamov, 11 fault tried + 2 normálne)
+  - `telco_5g_faults` (Apache-2.0, 705 štruktúrovaných 4G/5G incidentov)
+  - `sleeping_cell` (ACM TOSN 2022, unsupervised stress-test adaptér `drhouse/data/sleeping_cell.py`)
+  - `scripts/download_telelogs.py` + voliteľný loader pre HF-gated `netop/TeleLogs` (MIT)
