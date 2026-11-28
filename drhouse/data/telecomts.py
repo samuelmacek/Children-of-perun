@@ -30,7 +30,7 @@ DATA_DIR = ROOT / "data" / "external" / "telecomts"
 def _load_jsonl(path: Path) -> pd.DataFrame:
     """Read a JSONL file and return a DataFrame with flattened KPI means."""
     rows: List[Dict[str, Any]] = []
-    with path.open() as f:
+    with path.open(encoding='utf-8') as f:
         for line in f:
             rec = json.loads(line)
             stats = rec.get("statistics", {})

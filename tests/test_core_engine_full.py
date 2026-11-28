@@ -42,7 +42,7 @@ def tmp_kb_dir(tmp_path, monkeypatch):
     id: c1
     symptom:
       alert_from_meta: true
-"""
+""", encoding='utf-8'
     )
     (kb_dir / "other.yaml").write_text(
         """cases:
@@ -50,7 +50,7 @@ def tmp_kb_dir(tmp_path, monkeypatch):
     id: c2
     symptom:
       alert_from_meta: true
-"""
+""", encoding='utf-8'
     )
     monkeypatch.setattr(engine, "KB_DIR", kb_dir)
     return kb_dir
@@ -357,7 +357,7 @@ def test_main_entrypoint(monkeypatch, tmp_path):
     monkeypatch.setattr(engine, "investigate", lambda ds: sentinel)
 
     dummy_ds_path = tmp_path / "dummy_ds.json"
-    dummy_ds_path.write_text('{"case": "c1", "sources": {}}')
+    dummy_ds_path.write_text('{"case": "c1", "sources": {}}', encoding='utf-8')
 
     sys_argv = ["drhouse.core.engine", str(dummy_ds_path)]
     monkeypatch.setattr(sys, "argv", sys_argv)

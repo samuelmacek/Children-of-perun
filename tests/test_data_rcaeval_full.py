@@ -45,7 +45,7 @@ def synthetic_data_dir(tmp_path: Path):
         "frontend_external_latency-90": [200, 210, 220],  # not entry
     })
     write_parquet(metrics, case1 / "metrics.parquet")
-    (case1 / "inject_time.txt").write_text("1")
+    (case1 / "inject_time.txt").write_text("1", encoding='utf-8')
     logs = pd.DataFrame({
         "timestamp": [1, 2],
         "container_name": ["frontend", "svc1"],
@@ -66,7 +66,7 @@ def synthetic_data_dir(tmp_path: Path):
         "frontend_latency-50": [50, 55],
     })
     write_parquet(metrics3, case3 / "metrics.parquet")
-    (case3 / "inject_time.txt").write_text("2")
+    (case3 / "inject_time.txt").write_text("2", encoding='utf-8')
 
     # cases.parquet for case_index
     cases_df = pd.DataFrame({
@@ -116,7 +116,7 @@ def test_load_case_without_logs(tmp_path: Path):
         "svc1_mem": [0.5, 0.6],
     })
     write_parquet(metrics, case_dir / "metrics.parquet")
-    (case_dir / "inject_time.txt").write_text("10")
+    (case_dir / "inject_time.txt").write_text("10", encoding='utf-8')
     ds, kb = rcaeval.load_case("reob_frontend_cpu", data_dir=tmp_path)
 
     # tables and sources
@@ -157,7 +157,7 @@ def test_load_case_with_logs_and_entry_external(synthetic_data_dir: Path):
     fake_dir = synthetic_data_dir / fake_case
     fake_dir.mkdir()
     write_parquet(pd.DataFrame({"time": [1], "frontend_cpu": [0.1]}), fake_dir / "metrics.parquet")
-    (fake_dir / "inject_time.txt").write_text("1")
+    (fake_dir / "inject_time.txt").write_text("1", encoding='utf-8')
     _, fake_kb = rcaeval.load_case(fake_case, data_dir=synthetic_data_dir)
     assert fake_kb["title"].startswith("rexy")
 
@@ -179,7 +179,7 @@ def test_system_prefix_mapping(synthetic_data_dir: Path, case_name, expected_sys
     if not case_dir.exists():
         case_dir.mkdir()
         write_parquet(pd.DataFrame({"time": [1], "frontend_cpu": [0.1]}), case_dir / "metrics.parquet")
-        (case_dir / "inject_time.txt").write_text("1")
+        (case_dir / "inject_time.txt").write_text("1", encoding='utf-8')
     _, kb = rcaeval.load_case(case_name, data_dir=synthetic_data_dir)
     assert kb["title"].startswith(expected_system)
 
@@ -198,7 +198,7 @@ def test_dominant_observations_and_expectations(tmp_path: Path):
         "svc1_cpu": [0.1, 0.2],
     })
     write_parquet(metrics, case_dir / "metrics.parquet")
-    (case_dir / "inject_time.txt").write_text("1")
+    (case_dir / "inject_time.txt").write_text("1", encoding='utf-8')
     ds, kb = rcaeval.load_case("reob_frontend_cpu", data_dir=tmp_path)
 
     obs = kb["observations"]
@@ -251,7 +251,7 @@ def test_module_main_entrypoint(monkeypatch, tmp_path: Path):
         "frontend_cpu": [0.1],
     })
     write_parquet(metrics, case / "metrics.parquet")
-    (case / "inject_time.txt").write_text("1")
+    (case / "inject_time.txt").write_text("1", encoding='utf-8')
     # create cases.parquet so case_index works
     cases_df = pd.DataFrame({"case": ["reob_frontend_cpu"], "description": ["d"]})
     write_parquet(cases_df, data_dir / "cases.parquet")

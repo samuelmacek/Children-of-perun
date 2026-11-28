@@ -236,7 +236,7 @@ DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
 if(!elements['country-map'].children.length||!elements.map.children.length||!elements.result.children.length) throw Error('Missing rendered content');
 '''
-    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 
@@ -284,7 +284,7 @@ const pin=root.children.find(x=>x.textContent==='Pripnúť aktuálny pohľad');p
 if(pinned.total!==data.total||!Array.isArray(pinned.daily))throw Error('Missing snapshot');
 DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if(root.children.length<2)throw Error('Missing comparison');
 '''
-    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 
@@ -295,7 +295,7 @@ def test_static_colours_use_brand_neutrals_and_labelled_status_only():
     for file in STATIC.rglob('*'):
         if file.suffix not in {'.css', '.js', '.html', '.svg'} or 'vendor' in file.parts:  # third-party code
             continue
-        text = file.read_text()
+        text = file.read_text(encoding='utf-8')
         for match in re.finditer(r'#[0-9a-fA-F]{3,8}\b', text):
             value = match.group()[1:].lower()
             if len(value) in (3, 4):
@@ -304,29 +304,29 @@ def test_static_colours_use_brand_neutrals_and_labelled_status_only():
                 rgb = value[:6]
             neutral = len(rgb) == 6 and rgb[:2] == rgb[2:4] == rgb[4:6]
             assert neutral or rgb in brand or rgb == 'f5f5f6' or (file.name == 'style.css' and rgb in status), (file, match.group())
-    css = (STATIC / 'style.css').read_text()
+    css = (STATIC / 'style.css').read_text(encoding='utf-8')
     assert '.pending{color:#956000}' in css
     assert '.proven{color:#247044}' in css
 
 
 def test_dashboard_brand_navigation_and_regions():
     from web.branding import PRODUCT_NAME
-    page = (STATIC / 'index.html').read_text()
-    css = (STATIC / 'style.css').read_text()
-    script = (STATIC / 'app.js').read_text()
-    regions = json.loads((STATIC / 'sk-regions.json').read_text())
+    page = (STATIC / 'index.html').read_text(encoding='utf-8')
+    css = (STATIC / 'style.css').read_text(encoding='utf-8')
+    script = (STATIC / 'app.js').read_text(encoding='utf-8')
+    regions = json.loads((STATIC / 'sk-regions.json').read_text(encoding='utf-8'))
     assert PRODUCT_NAME == 'NODUS'
     assert 'id="more" hidden' in page
     assert "showScreen('start')" in script
     assert 'id="overview-title"' in page
     assert len(regions['regions']) == 8
-    assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text()
+    assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text(encoding='utf-8')
     assert '.site-header{height:64px;width:100%;background:#E20074' in css
     assert all(x in css for x in ('max-width:1024px', 'max-width:700px'))
     assert 'drawer' not in page.lower()
     assert all('id="nav-' + x + '"' in page for x in ('start', 'investigation', 'data'))
     for file in list(STATIC.rglob('*.js')) + list(STATIC.rglob('*.html')) + list(STATIC.rglob('*.css')) + list(Path('web').glob('*.py')):
-        assert not any(name in file.read_text() for name in ('Dr. House', 'NEXUS', 'PRAMEŇ'))
+        assert not any(name in file.read_text(encoding='utf-8') for name in ('Dr. House', 'NEXUS', 'PRAMEŇ'))
 
 
 def test_prediction_backtests_and_source_gates():
@@ -377,7 +377,7 @@ def test_quick_check_filters_actual_symptoms_and_group():
 
 
 def test_dashboard_structure_and_investigation_map():
-    page = (STATIC / 'index.html').read_text()
+    page = (STATIC / 'index.html').read_text(encoding='utf-8')
     assert all(f'id="{name}"' in page for name in ('totals', 'situations', 'slovakia', 'overview-chart', 'map-open', 'search'))
     assert page.index('id="map"') < page.index('id="timeline"')
     assert 'id="investigation-details"' in page
@@ -455,7 +455,7 @@ global.fetch=async url=>({ok:true,json:async()=>url.includes('situations')?data.
 for(const f of ['overview','data','charts','history','app'])vm.runInThisContext(fs.readFileSync('web/static/'+f+'.js','utf8'));
 (async()=>{await new Promise(r=>setTimeout(r,0));await vm.runInThisContext("state.id='a7';state.step=0;load()");for(const expr of ["renderMap()","renderTimeline()","renderResult()","showScreen('analytics')","openTools()","$('details').onclick()","$('sources-button').onclick()","$('records').onclick()","showReport()","openData()"]){vm.runInThisContext(expr);await new Promise(r=>setTimeout(r,0))}if(!elements.result.children.length)throw Error('result is empty')})().catch(e=>{console.error(e);process.exitCode=1});
 '''
-    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 @pytest.mark.parametrize('case,table,source,series', [
@@ -492,7 +492,7 @@ const data=JSON.parse(fs.readFileSync(0,'utf8'));let clicked=0;
 for(const d of data){const root=new E('div');DrHistory.render(root,d,()=>clicked++);const walk=n=>{if(n.onclick)n.onclick();n.children.forEach(walk)};walk(root);if(!root.children.length)throw Error('empty')}
 if(clicked<20)throw Error('no drilldowns');
 '''
-    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
 
@@ -519,5 +519,5 @@ const raw=['line_stats','nms_util','nms_alarms','city_works','prb_load','oss_ala
 function check(root,what){const nodes=[];function walk(n){nodes.push(n);(n.children||[]).forEach(walk)}walk(root);const text=nodes.map(n=>n.textContent||'').join(' ').toLowerCase();if(!nodes.some(n=>['svg','table'].includes(n.tagName)))throw Error(what+' lacks chart/table');if(/zamknut|najprv spustite|po prvej stope/.test(text)||raw.some(x=>text.includes(x)))throw Error(what+' contains unfinished text or raw name: '+text)}
 for(const c of cases){const charts=new E('div'),head=new E('div'),history=new E('div');DrCharts.render(charts,head,c.state);check(charts,'analysis');DrHistory.render(history,c.state,()=>{});check(history,'history');for(const tab of c.tables){const root=new E('div'),m=DrData.create(root,()=>new URLSearchParams(),()=>{});m.state.data=tab.data;m.state.table=tab.id;m.render();check(root,'data tab')}}
 '''
-    result = subprocess.run(['node', '-e', script], input=json.dumps(cases), text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], input=json.dumps(cases), text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr

@@ -79,7 +79,7 @@ def load_case(case: str, data_dir: Path = DATA_DIR) -> tuple[Dataset, dict[str, 
     d = data_dir / case
     m = pd.read_parquet(d / "metrics.parquet")
     m["time"] = pd.to_datetime(m["time"], unit="s")
-    inject = pd.to_datetime(int(float((d / "inject_time.txt").read_text().strip())), unit="s")
+    inject = pd.to_datetime(int(float((d / "inject_time.txt").read_text(encoding='utf-8').strip())), unit="s")
     cols = {c: _split(c) for c in m.columns if c != "time"}
     cols = {c: s for c, s in cols.items() if s}
     apm_cols = [c for c, (_, k) in cols.items() if k in APM_KINDS]

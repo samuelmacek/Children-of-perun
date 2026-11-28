@@ -34,5 +34,5 @@ def validate(raw):
     return result
 
 if __name__ == '__main__':
-    raw = json.loads((ROOT / '_reference/analyst_raw.json').read_text())
-    (ROOT / 'web/analyst.json').write_text(json.dumps(validate(raw), ensure_ascii=False, indent=2) + '\n')
+    raw = json.loads((ROOT / '_reference/analyst_raw.json').read_text(encoding='utf-8'))
+    (ROOT / 'web/analyst.json').write_text(json.dumps(validate(raw), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

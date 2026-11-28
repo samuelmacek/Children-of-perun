@@ -491,6 +491,8 @@ class TestUnifiedDatasetArtifact(unittest.TestCase):
 
     def test_provenance_source_files_exist_and_use_posix(self):
         data_root = unified.DEFAULT_DATASET_PATH.parent
+        if not (data_root / "external").is_dir():
+            self.skipTest("raw source data (data/external/, git-ignored) is not downloaded")
         for r in self.records:
             src = r["provenance"]["source_file"]
             self.assertIn("/", src)  # POSIX separator

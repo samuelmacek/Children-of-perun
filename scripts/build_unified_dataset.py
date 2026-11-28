@@ -1372,13 +1372,13 @@ def write_outputs(
 ) -> None:
     # Write JSONL first
     records.sort(key=lambda r: r["incident_id"])
-    with out_path.open("w", encoding="utf-8") as f:
+    with out_path.open("w", encoding="utf-8", newline="\n") as f:
         for rec in records:
             json.dump(rec, f, ensure_ascii=False)
             f.write("\n")
     # Build and write manifest
     manifest = build_manifest(records, out_path, excluded_sources)
-    with manifest_path.open("w", encoding="utf-8") as f:
+    with manifest_path.open("w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
 
 

@@ -8,11 +8,14 @@ import mimetypes
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from web.api import investigate_situation, situation_list, markdown
+from web.api import abduce_situation, investigate_situation, situation_list, markdown
 from web.data import explore
 from web.branding import PRODUCT_NAME
 
 STATIC = (Path(__file__).parent / 'static').resolve()
+# Fixed types: on Windows the registry can map .js to text/plain, which "nosniff" would block.
+for _type, _ext in (('text/javascript', '.js'), ('text/css', '.css'), ('application/json', '.json'), ('text/html', '.html')):
+    mimetypes.add_type(_type, _ext)
 
 def static_path(path):
     path = unquote(urlsplit(path).path)
@@ -27,6 +30,10 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/abduce':
+                q = parse_qs(url.query, keep_blank_values=True)
+                data = abduce_situation(q.get('situation', [''])[0], q.get('remove', [None])[0])
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path in ('/api/data', '/api/analyst'):
                 q = parse_qs(url.query, keep_blank_values=True)
                 get = lambda key, default='': q.get(key, [default])[0]
@@ -40,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
                     state = investigate_situation(identifier, get('step', '0'), disabled)
                     if get('before') == '1' or any(not s['consulted'] or not s['enabled'] for s in state['sources']):
                         raise ValueError('Sources unavailable')
-                    data = json.loads((Path(__file__).parent / 'analyst.json').read_text())[identifier]
+                    data = json.loads((Path(__file__).parent / 'analyst.json').read_text(encoding='utf-8'))[identifier]
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts'):
                 q = parse_qs(url.query)
