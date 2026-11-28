@@ -16,6 +16,7 @@ import streamlit as st
 from drhouse.core.engine import Engine
 from drhouse.core.events import timeline
 from drhouse.core.report import build_report, evidence_matrix
+from drhouse.data import huawei_alarms
 from drhouse.data.generator import GENERATORS, SCENARIO_TITLES, make
 from drhouse.data.rcaeval import list_cases, load_case, service_ranking
 
@@ -69,8 +70,8 @@ def run_case(scenario: str, mode: str, noise: float, seed: int):
 
 
 @st.cache_resource(show_spinner="Collecting the case file...")
-def run_real_case(case: str):
-    ds, kb = load_case(case)
+def run_real_case(case: str, huawei: bool):
+    ds, kb = huawei_alarms.load_case(case) if huawei else load_case(case)
     eng = Engine(ds, kb)
     inv = eng.run()
     rep = build_report(eng, inv)
@@ -83,21 +84,30 @@ def real_case_label(case: str) -> str:
     return f"{name} ({system.upper()}) · {service} · {fault} · Run {repetition}"
 
 
+def huawei_case_label(case: str) -> str:
+    network, incident = case.split("_")
+    return f"Network {network[3:]} · incident {incident[3:]}"
+
+
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.title("Dr. House")
     st.caption("Investigation Room · Incident analysis")
-    data_mode = st.radio("Data", ["Synthetic telco scenarios", "Real incidents (RCAEval)"])
-    real = data_mode == "Real incidents (RCAEval)"
+    data_mode = st.radio("Data", ["Synthetic telco scenarios", "Real incidents (RCAEval)",
+                                  "Telco alarm storms (Huawei)"])
+    real = data_mode != "Synthetic telco scenarios"
+    huawei = data_mode == "Telco alarm storms (Huawei)"
     presenter = st.checkbox("Presenter mode", value=False)
     show_truth = False
     if real:
-        cases = list_cases()
+        dataset = "huawei" if huawei else "rcaeval"
+        cases = huawei_alarms.list_cases() if huawei else list_cases()
         if not cases:
-            st.info("Run `python scripts/download_rcaeval.py` to download RCAEval cases.")
+            name = "Huawei" if huawei else "RCAEval"
+            st.info(f"Run `python scripts/download_{dataset}.py` to download {name} cases.")
             st.stop()
-        case = st.selectbox("Case", cases, format_func=real_case_label)
-        key = f"round::rcaeval:{case}"
+        case = st.selectbox("Case", cases, format_func=huawei_case_label if huawei else real_case_label)
+        key = f"round::{dataset}:{case}"
     else:
         scenario = st.selectbox("Case", list(GENERATORS), format_func=lambda s: SCENARIO_TITLES.get(s, s))
         mode = "hidden"
@@ -109,12 +119,12 @@ with st.sidebar:
     if presenter:
         show_truth = st.toggle("Reveal ground truth", key=f"{key}:truth")
 
-ds, eng, inv, rep = run_real_case(case) if real else run_case(scenario, mode, float(noise), int(seed))
+ds, eng, inv, rep = run_real_case(case, huawei) if real else run_case(scenario, mode, float(noise), int(seed))
 last_round = len(inv.rounds) - 1
 r_idx = min(st.session_state.get(key, 0), last_round)
 rnd = inv.rounds[r_idx]
 revealed = r_idx == last_round
-service_ranks = service_ranking(rnd.posterior, eng.hyps)[:5] if real else []
+service_ranks = service_ranking(rnd.posterior, eng.hyps)[:5] if real and not huawei else []
 
 
 def go_to_round(index: int, open_verdict: bool = False) -> None:
@@ -195,6 +205,18 @@ with tab_inv:
                       legend=dict(orientation="h", y=-0.3))
     st.plotly_chart(fig, width="stretch")
     st.caption("Scores compare hypotheses; they are not calibrated probabilities. Dark dashed line: first impression. Magenta: current leader when different.")
+    if huawei:
+        st.subheader("Alarm ranking")
+        storm = ds.tables["storm"]
+        loudest = storm.loc[storm["loud_rank"] == 1, "alarm"].iat[0]
+        st.caption("The loudest alarm is marked; a check marks the ground truth when revealed.")
+        alarm_ranks = [(alarm, score) for alarm, score in
+                       sorted(rnd.posterior.items(), key=lambda item: -item[1]) if alarm != "unknown"][:5]
+        for alarm, score in alarm_ranks:
+            badges = " · loudest" if alarm == loudest else ""
+            if show_truth and alarm == ds.truth.get("cause"):
+                badges += " · ground truth"
+            st.write(f"{alarm}{badges} · score {score:.1%}")
     with st.expander("All hypothesis scores"):
         for h, score in sorted(rnd.posterior.items(), key=lambda item: -item[1]):
             st.write(f"{eng.hyps[h]['name']} · score {score:.0%}")
@@ -265,7 +287,8 @@ def render_verdict() -> None:
             st.info(f"Ground truth: {ds.truth.get('explanation', '')}")
         else:
             truth_id = ds.truth.get("cause")
-            st.info(f"Ground truth: {eng.hyps.get(truth_id, {}).get('name', truth_id)} · {ds.truth.get('explanation', '')}")
+            result = "correct" if truth_id == rep["verdict"] else "wrong"
+            st.info(f"Ground truth: {eng.hyps.get(truth_id, {}).get('name', truth_id)} · {result} · {ds.truth.get('explanation', '')}")
     with st.expander("Why the other explanations scored lower"):
         for rj in rep["rejected"]:
             st.write(f"**{rj['name']}** · peak score {rj['peak']:.0%} → final score {rj['posterior']:.1%}")
@@ -303,6 +326,11 @@ with tab_verdict:
 
 # ------------------------------------------------------------------ data
 with tab_data:
+    if huawei:
+        alarms = ds.tables["storm"].merge(ds.tables["history"], on="alarm", how="left")
+        alarms = alarms.merge(ds.tables["knowledge"], on="alarm", how="left")
+        st.subheader("Alarm storm")
+        st.dataframe(alarms.sort_values("count", ascending=False), hide_index=True, width="stretch")
     st.subheader("Sources")
     st.dataframe(pd.DataFrame([{"source": s.title, "tables": ", ".join(s.tables), "reliability": s.reliability,
                                 "timezone": s.tz, "notes": s.description} for s in ds.sources.values()]),
@@ -347,7 +375,7 @@ with tab_data:
         st.plotly_chart(figo, width="stretch")
         st.caption(onset_obs.result.evidence)
 
-    if real:
+    if real and not huawei:
         apm = ds.tables.get("apm")
         plots = []
         if apm is not None:
@@ -411,3 +439,16 @@ with tab_bench:
                    "top-three placements, Fault@1 requires the exact service and fault ranked first, "
                    "`first_ac1` uses only the first-impression APM data, and `maxz_ac1` uses the "
                    "largest single anomaly heuristic.")
+
+    st.subheader("Telco alarm storms (Huawei)")
+    huawei_file = ROOT / "data" / "huawei_results.csv"
+    if huawei_file.exists():
+        results = pd.read_csv(huawei_file)
+        columns = ["top1", "top3", "loudest", "random"]
+        scores = results.groupby("net")[columns].mean()
+        scores.loc["Overall"] = results[columns].mean()
+        st.dataframe(scores.reset_index().style.format({col: "{:.1%}" for col in columns}),
+                     hide_index=True, width="stretch")
+        st.caption("loudest = blaming the most frequent alarm (what a NOC operator does)")
+    else:
+        st.info("Run `python -m drhouse.eval.huawei_bench` to produce data/huawei_results.csv")

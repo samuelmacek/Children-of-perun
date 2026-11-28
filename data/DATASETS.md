@@ -33,7 +33,7 @@ Legenda:
 
 | dataset | čo obsahuje | GT | použitie |
 |---|---|---|---|
-| **Huawei PCIC 2021 alarmy (gCastle)** ✓ | 34 838 alarmov, 18 typov, 55 zariadení, ~240 dní; kauzálny graf alarmov; 49 incidentov s označeným root-cause zariadením. MIT licencia | ✓ | **Alarm storm**: zrejmé je najhlasnejšie zariadenie, skutočná príčina je upstream. [GitHub gcastle-hub/dataset](https://github.com/gcastle-hub/dataset) |
+| **Huawei PCIC/gCastle** (✅ integrated) | Alarmové dáta z PCIC 2021 a NeurIPS 2023 CSL. MIT licencia. | ✓ | Na analýzu alarmových búrok používame datasety `csl_espk` s označenou príčinou incidentu v `rca_prior.csv`. [GitHub gcastle-hub/dataset](https://github.com/gcastle-hub/dataset) |
 | **TelecomTS** ✓ | observability dataset z 5G siete (KPI časové rady + text), úlohy anomaly detection a RCA | ✓ | 5G KPI scenáre. [paper](https://arxiv.org/abs/2510.06063) |
 | **Generátor telco alarm stormov (NORIA-O / RFC 8632 / TMF642)** ✓ | open-source generátor alarmov s presnou root cause | ✓ | Realistickejšie syntetické alarmy ako naše. [paper](https://arxiv.org/pdf/2610.30004) |
 | **TN-RCA530** ✓ | 530 scenárov porúch v telco sieti (alarmy, expertne overené príčiny) | ✓ | Ak je dostupný na stiahnutie. [paper](https://arxiv.org/pdf/2507.18190) |
@@ -97,7 +97,7 @@ Táto kategória robí riešenie výnimočným. Ku každému incidentu sa dá au
 ## Odporúčanie pre hackatón (čo zapojiť ako prvé)
 
 1. **RCAEval RE2** (✅ integrated): hlavný benchmark na reálnych (nie našich) dátach s ground truth. Adaptér: incident → symptóm (metrika alebo latencia), zdroje = metriky / logy, hypotézy = služby × typ poruchy. Odpovedá na námietku „100 % je len na vašich syntetických dátach“.
-2. **Huawei PCIC alarmy**: telco alarm storm, zrejmé je najhlučnejšie zariadenie, príčina je upstream. Pridať primitív „kto alarmuje prvý / kauzálny predchodca“.
+2. **Huawei PCIC/gCastle** (✅ integrated). Adaptér vyhodnocuje frekvenciu alarmov, ich historické poradie a kauzálne väzby. Presnosť overuje na označených incidentoch z `csl_espk`.
 3. **LANL cyber**: pokrýva príklad zo zadania (DNS + login + toky), red team ako ground truth.
 4. **Open-Meteo + slnko + Bratislava open data** ako vrstva automatického kontextu: k akémukoľvek incidentu sa pripoja počasie, súmrak a mestské práce. To je náš „House moment“.
 5. Na pitch zdravotníctva: **FAERS** a scenár s atropínom (priamo zo zadania), aby bolo vidno, že engine funguje aj mimo telco.
