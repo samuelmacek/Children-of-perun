@@ -1,0 +1,18 @@
+Processed 20 pairs...
+Processed 40 pairs...
+Processed 60 pairs...
+
+=== Paired Benchmark Summary ===
+Method             Trap   Control  Balanced    Both
+---------------------------------------------------
+engine           100.0%    100.0%    100.0%  100.0%
+prior_only         0.0%    100.0%     50.0%    0.0%
+first_impression    0.0%    100.0%     50.0%    0.0%
+contrarian        16.7%      0.0%      8.3%    0.0%
+llm               65.0%     55.0%     60.0%   21.7%
+
+Engine extra:
+  Claim precision: 100.0%, abstention:   0.0%, mean ADS: 5.792
+  Anchor risk HIGH – trap: 100.0%, control:   0.0%
+
+Summary: engine balanced 100.0% (trap 100.0%, control 100.0%); prior_only  50.0%; first_impression  50.0%; contrarian   8.3%; llm  60.0%
