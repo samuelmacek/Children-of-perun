@@ -1052,7 +1052,8 @@ def test_build_dataset_monkeypatched(tmp_path, monkeypatch):
     # ordering should be by incident_id after sorting
     assert [r["incident_id"] for r in records] == ["a", "b", "c"]
     # excluded list is static
-    assert isinstance(excluded, list) and len(excluded) == 2
+    assert isinstance(excluded, list)
+    assert {"dataset_4", "huawei/alarm/*.tar.gz"} <= {e["source"] for e in excluded}
     # splits should be assigned (non‑empty)
     for r in records:
         assert r["split"] in {"train", "val", "test"}
@@ -1241,8 +1242,8 @@ def _ts_rec(i, start, end, label="rf_jamming_interference", src="a.jsonl"):
 
 
 def test_assign_splits_chronological_with_embargo():
-    # 20 sliding windows, 12 s long, stride 5 s -> every neighbour overlaps
-    recs = [_ts_rec(i, 5.0 * i, 5.0 * i + 12.0) for i in range(20)]
+    # 30 sliding windows (>= 25: per-file chronological path), 12 s long, stride 5 s
+    recs = [_ts_rec(i, 5.0 * i, 5.0 * i + 12.0) for i in range(30)]
     bud.assign_splits(recs, bud.random.Random(0))
     order = [r["split"] for r in sorted(recs, key=lambda r: r["provenance"]["abs_time"]["start"])]
     seen = [s for s in order if s != "embargo"]
