@@ -25,11 +25,11 @@ def test_cases_and_source_gating(case):
 
 def test_sources_are_revealed_only_when_consulted():
     first = investigate('hero_dsl')
-    assert not any(e['source'] == 'Municipal works calendar' for e in first['events'])
+    assert not any(e['source'] == 'Kalendár mestských prác' for e in first['events'])
     last = investigate('hero_dsl', 999)
-    assert any(e['source'] == 'Municipal works calendar' for e in last['events'])
+    assert any(e['source'] == 'Kalendár mestských prác' for e in last['events'])
     off = investigate('hero_dsl', 999, ['city'])
-    assert not any(e['source'] == 'Municipal works calendar' for e in off['events'])
+    assert not any(e['source'] == 'Kalendár mestských prác' for e in off['events'])
 
 
 def test_validation_and_reports():
@@ -38,14 +38,48 @@ def test_validation_and_reports():
     with pytest.raises(ValueError): investigate('hero_dsl', variant='invalid')
     data = investigate('hero_dsl')
     assert data['report']['status'] == 'UNDETERMINED'
-    assert '## Data to collect' in markdown(data)
-    assert '## Work order' not in markdown(data)
+    assert '## Dáta na doplnenie' in markdown(data)
+    assert '## Odporúčaný postup' not in markdown(data)
     final = investigate('hero_dsl', 999)
     if final['report']['status'] == 'DIAGNOSED':
-        assert '## Work order' in markdown(final)
+        assert '## Odporúčaný postup' in markdown(final)
 
 
 def test_static_paths_cannot_escape():
     assert static_path('/').resolve() == STATIC / 'index.html'
     for path in ['/../api.py', '/%2e%2e/api.py', '/%2e%2e%2fapi.py']:
         with pytest.raises(ValueError): static_path(path)
+
+
+@pytest.mark.parametrize('case', ['hero_dsl', 'cell_gps', 'churn_sms'])
+@pytest.mark.parametrize('situation', ['all', 'obvious', 'missing', 'interrupt', 'unknown', 'noisy'])
+def test_situations_and_slovak_engine_text(case, situation):
+    import re
+    final = investigate(case, 999, situation=situation)
+    if situation in ('missing', 'unknown'):
+        assert final['report']['status'] == 'UNDETERMINED'
+    if situation == 'obvious':
+        assert final['report']['status'] == 'DIAGNOSED'
+    # Inspect every human-facing engine sentence at every step, including the report.
+    for step in range(final['max_step'] + 1):
+        d = investigate(case, step, situation=situation)
+        texts = [d['title'], d['next_source'] or '', d['action'] or '',
+                 *d['report']['status_reasons'], d['report']['verdict_name'], markdown(d)]
+        texts += [x['title'] + ' ' + x['why'] for x in d['report']['missing_data']]
+        texts += [s['title'] for s in d['sources']]
+        for suspect in d['suspects']:
+            texts += [suspect['name'], *suspect['fits'], *suspect['does_not_fit'], *suspect['unknown']]
+        texts += [e['kind'] + ' ' + e['detail'] + ' ' + e['source'] for e in d['events']]
+        texts += [r['detail'] for r in d['records']]
+        text = ' '.join(texts)
+        assert not re.search(r'\b(?:the|of|during|complaint|windows|threshold|affected|source|missing|leading|hypothesis|evidence|records|failure|processed|stale|upgrade|unavailable|onset|other|alarms|price_sensitive)\b', text, re.I), text
+
+@pytest.mark.parametrize('case,source', [('hero_dsl','line'), ('cell_gps','oss'), ('churn_sms','sms')])
+def test_source_restoration_changes_result(case, source):
+    missing = investigate(case, 999, situation='missing')
+    restored = investigate(case, 999)
+    assert not next(s for s in missing['sources'] if s['id'] == source)['enabled']
+    assert missing['report']['status'] == 'UNDETERMINED'
+    assert restored['report']['status'] == 'DIAGNOSED'
+    assert missing['report']['missing_data']
+

@@ -24,7 +24,7 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.path in ('/api/investigate', '/api/report'):
                 q = parse_qs(url.query)
-                data = investigate(q.get('case', ['hero_dsl'])[0], q.get('step', ['0'])[0], q.get('disabled', []), q.get('variant', ['hidden'])[0], q.get('seed', ['0'])[0])
+                data = investigate(q.get('case', ['hero_dsl'])[0], q.get('step', ['0'])[0], q.get('disabled', []), q.get('variant', ['hidden'])[0], q.get('seed', ['0'])[0], q.get('situation', ['all'])[0])
                 if url.path == '/api/report':
                     body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
                 else:
