@@ -1,4 +1,21 @@
-# Status: Adam (vetva `engine/perun-v2`)
+﻿# Status: Adam (vetva `engine/accuracy-v3`, z `main` ec616ba)
+
+## Teraz: engine nad datasetom v2.2 (28. 11. ~20:00)
+- **Nové:** `drhouse/data/unified_kb.py` – KB naučená len z `train` splitu (KPI prahy cez informačný zisk, `expects` = vyhladené P(kontrola | trieda), priory stiahnuté k uniformnému). `drhouse/eval/unified_bench.py` – benchmark po splitoch s baseline majority / prior-only / first impression. `tests/test_unified_kb.py`. `drhouse/kb/` ani priory nemenené.
+- **Zmena kontraktu `investigation_status` (Patrik, prosím pozri):** platná jednopríčinová diagnóza už nie je zhodená na `UNDETERMINED`, keď je druhá príčina iba podozrivá (nezávislosť nesplnená); `second_cause` sa priloží, status ostane `DIAGNOSED`. Huawei (n=211): diag_ok 10,9 % → 29,9 %, diag_wrong 2,4 % bez zmeny. Overlap bench `--held-out`: bez zmeny (0 wrong_single, 0 false_multiple). Test `tests/test_overlap.py` upravený.
+- **Čísla, `unified_bench`, test split (fit train+val, jeden beh, neladené na teste):**
+
+| doména | n | top1 | diag_ok | diag_wrong | first_imp | majority |
+|---|---|---|---|---|---|---|
+| telecomts (13 tried) | 324 | 70,7 % | 65,7 % | 8,6 % | 54,0 % | 40,7 % |
+| optical | 52 | 71,2 % | 67,3 % | 9,6 % | 40,4 % | 50,0 % |
+| optical_soft | 29 | 100 % | 100 % | 0 % | 69,0 % | 48,3 % |
+| cisco_telemetry | 5 | 80 % | 80 % | 20 % | 80 % | 20 % |
+| **macro** | 410 | **80,5 %** | 78,3 % | 9,6 % | 60,8 % | 39,8 % |
+
+- Na `val` (fit train): macro top1 85,9 %, diag_wrong 1,6 %. Test je horší hlavne v diag_wrong (optical false alarm 19 %).
+- **Známe limity:** syntetické triedy TelecomTS (buffer_overflow, doppler, faulty_handover, resource_allocation_bug) ~0 %; viac kontrol na triedu (grid na val) zvýšilo zlé diagnózy kvôli korelovaným príznakom (naive Bayes). TelecomTS RSRP je skratka miesta merania (pozri nižšie) – rf_jamming 100 % z nej ťaží. Cisco test má len 5 prípadov.
+- Testy: 435 passed, 4 skipped; 5 × `test_web.py` padá len na chýbajúci Node.js na mojom PC.
 
 ## Hotové
 - **Engine v2** (`drhouse/core/engine.py`, `house.py`, `status.py`, `report.py`): kontrafaktuálny flip-test, jediný zdroj pravdy `house` ↔ `status`, falsifier-safe `early_stop`. Čísla: `docs/engine_perun_eval.md`.
