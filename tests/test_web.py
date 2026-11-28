@@ -134,3 +134,46 @@ def test_markdown_without_suspects():
     data = investigate('hero_dsl')
     data['suspects'] = []
     assert '## Dôkazy' in markdown(data)
+
+
+def test_overview_contains_only_symptom_aggregates():
+    from web.api import situation_list, dataset, SITUATIONS
+    from drhouse.core.engine import find_case
+    for item in situation_list():
+        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily'}
+        assert set(item['daily'][0]) == {'date', 'count'}
+        assert item['records'] == sum(day['count'] for day in item['daily'])
+        _, _, case, scenario, seed, _, _ = SITUATIONS[item['id']]
+        ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
+                     0.9 if scenario == 'noisy' else 0.3)
+        spec = find_case(ds.case)['symptom']
+        rows = ds.tables[spec['table']]
+        assert item['records'] == len(rows)
+        assert item['affected'] == rows[spec['entity']].nunique()
+        assert not any(word in json.dumps(item).lower() for word in ('truth', 'variant', 'status', 'verdict', 'diagnos'))
+
+
+def test_chart_and_map_modules_execute_without_browser():
+    import subprocess
+    from web.api import situation_list, investigate_situation
+    payload = json.dumps({'items': situation_list(), 'data': investigate_situation('a7', 999)})
+    script = r'''
+const fs=require('fs'), vm=require('vm');
+class Element {
+ constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.classList={add(){},remove(){},contains(){return false},toggle(){}};}
+ append(...xs){xs.forEach(x=>{this.children.push(x);x.parentNode=this})}
+ appendChild(x){this.append(x);return x} replaceChildren(...xs){this.children=[];this.append(...xs)}
+ setAttribute(k,v){this.attributes[k]=v} addEventListener(){} querySelectorAll(){return []} focus(){}
+}
+const elements={}; global.window=global;global.document={createElement:t=>new Element(t),createElementNS:(n,t)=>new Element(t),getElementById:id=>elements[id]||(elements[id]=new Element('div')),querySelector:()=>new Element('div'),addEventListener(){}};
+global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};
+for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
+const input=JSON.parse(fs.readFileSync(0,'utf8'));
+DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
+DrOverview.render(input.items,{}, {type:input.items[0].symptom,status:'new'}, {value:'affected'},()=>{});
+DrCharts.render(new Element('div'),new Element('div'),input.data);
+vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline()');
+if(!elements.slovakia.children.length||!elements.map.children.length||!elements.flow.children.length) throw Error('Missing rendered content');
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr

@@ -25,7 +25,19 @@ SITUATIONS = {
 }
 
 def situation_list():
-    return [{'id': k, 'city': v[0], 'symptom': v[1], 'x': v[5], 'y': v[6]} for k, v in SITUATIONS.items()]
+    # Only the initial symptom table is used: no diagnoses or investigation outcomes.
+    from drhouse.core.engine import find_case
+    items = []
+    for identifier, (city, symptom, case, scenario, seed, x, y) in SITUATIONS.items():
+        ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
+                     0.9 if scenario == 'noisy' else 0.3)
+        spec = find_case(ds.case)['symptom']
+        rows = ds.tables[spec['table']]
+        counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
+        items.append({'id': identifier, 'city': city, 'symptom': symptom, 'x': x, 'y': y,
+                      'records': len(rows), 'affected': int(rows[spec['entity']].nunique()),
+                      'daily': [{'date': str(day), 'count': int(count)} for day, count in counts.items()]})
+    return items
 
 def investigate_situation(identifier, step=0, disabled=None):
     if identifier not in SITUATIONS:
@@ -128,7 +140,9 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         values = measurement.result.details.get('series', {})
         series = [{'date': d, 'onset': float(o), 'sunset': float(s)}
                   for d, o, s in zip(values.get('date', []), values.get('onset', []), values.get('m', []))]
-    history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()}}
+    history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
+                'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
+                'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured]}
                for i, r in enumerate(rounds)]
     return {'history': history, 'sunset_series': series, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
