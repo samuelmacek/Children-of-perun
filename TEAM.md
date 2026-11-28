@@ -22,6 +22,7 @@
 | `status_reasons` | `list[str]` | prečo záver nie je potvrdený (anglicky, pre ľudí) |
 | `missing_data` | `list[{source, title, why}]` | aké dáta by pomohli |
 | `verdict`, `verdict_name` | `str` | pri `UNDETERMINED` iba **vedúci podozrivý**, nie verdikt |
+| `confidence_vs_rival` | `float` | `p_leader / (p_leader + p_best_rival)` (bez `unknown`); skóre, nie pravdepodobnosť; nič sa podľa neho nefiltruje (`engine/accuracy-v3`) |
 
 Počíta to `drhouse/core/status.py` (návrh z Perunu, skontrolovaný a zmeraný). Nový kľúč najprv zapíšte sem.
 
