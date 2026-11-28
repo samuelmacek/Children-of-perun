@@ -1,10 +1,10 @@
 {
-  "schema_version": "2.0",
-  "generated_at": "2026-11-28T15:05:19.268725+00:00",
+  "schema_version": "2.1",
+  "generated_at": "2026-11-28T17:27:28.490827+00:00",
   "dataset_file": "unified_telco_rca.jsonl",
-  "sha256": "11368fd47b718472b4f0a0bfec31a3c7ba836ded0cc9d16428a82edd789592b3",
+  "sha256": "a4550b58466ae7451b2d4951e7920d4cf28069e51947432ae328b782e6c3509d",
   "total_records": 1059,
-  "file_size_bytes": 3967052,
+  "file_size_bytes": 4040771,
   "counts_by_domain": {
     "huawei": 211,
     "optical": 354,
@@ -19,16 +19,17 @@
     "rf_jamming": 185
   },
   "counts_by_split": {
-    "test": 157,
-    "train": 742,
-    "val": 160
+    "embargo": 10,
+    "test": 156,
+    "train": 740,
+    "val": 153
   },
   "domain_split_matrix": {
     "huawei": {
       "alarm_storm": {
-        "test": 31,
-        "train": 148,
-        "val": 32
+        "test": 34,
+        "train": 147,
+        "val": 30
       }
     },
     "optical": {
@@ -50,14 +51,16 @@
     },
     "telecomts": {
       "normal_congestion": {
-        "test": 47,
+        "embargo": 6,
+        "test": 44,
         "train": 216,
-        "val": 46
+        "val": 43
       },
       "rf_jamming": {
-        "test": 27,
-        "train": 130,
-        "val": 28
+        "embargo": 4,
+        "test": 26,
+        "train": 129,
+        "val": 26
       }
     }
   },
@@ -117,5 +120,90 @@
       "reason": "archive not processed"
     }
   ],
+  "split_strategy": "optical/telecomts: chronological 70/15/15 per (root_cause, source_file) with time-overlap embargo; huawei: seeded shuffle per network (no per-incident time)",
+  "leakage_audit": {
+    "cross_split_time_overlaps": 0,
+    "absolute_time_in_observables": false,
+    "single_feature_shortcuts": {
+      "huawei": {
+        "n": 211,
+        "majority_rate": 0.275,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "symptom_summary",
+            "accuracy": 0.787
+          },
+          {
+            "feature": "evidence.loudest_features.parents",
+            "accuracy": 0.716
+          },
+          {
+            "feature": "network_or_segment",
+            "accuracy": 0.697
+          },
+          {
+            "feature": "subdomain",
+            "accuracy": 0.697
+          },
+          {
+            "feature": "evidence.loudest_alarm",
+            "accuracy": 0.602
+          }
+        ]
+      },
+      "optical": {
+        "n": 354,
+        "majority_rate": 0.5,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "kpi_summary.input_power_min",
+            "accuracy": 0.87
+          },
+          {
+            "feature": "kpi_summary.input_power_mean",
+            "accuracy": 0.853
+          },
+          {
+            "feature": "kpi_summary.osnr_min",
+            "accuracy": 0.842
+          },
+          {
+            "feature": "kpi_summary.osnr_zero_count",
+            "accuracy": 0.842
+          },
+          {
+            "feature": "kpi_summary.osnr_mean",
+            "accuracy": 0.808
+          }
+        ]
+      },
+      "telecomts": {
+        "n": 494,
+        "majority_rate": 0.626,
+        "top_single_feature_accuracy": [
+          {
+            "feature": "evidence.statistics_compact.RSRP.mean",
+            "accuracy": 1.0
+          },
+          {
+            "feature": "kpi_summary.rsrp_mean",
+            "accuracy": 1.0
+          },
+          {
+            "feature": "evidence.statistics_compact.UL_SNR.mean",
+            "accuracy": 0.951
+          },
+          {
+            "feature": "kpi_summary.ul_snr_mean",
+            "accuracy": 0.951
+          },
+          {
+            "feature": "evidence.statistics_compact.DL_BLER.mean",
+            "accuracy": 0.933
+          }
+        ]
+      }
+    }
+  },
   "generated_by": "scripts/build_unified_dataset.py (designed & audited with PERUN gpt-oss-120b, pure stdlib)"
 }

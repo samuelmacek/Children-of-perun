@@ -182,6 +182,52 @@ def load_npy_2d(path: Path) -> List[List[int]]:
 # --------------------------------------------------------------------------- #
 
 
+def _length_matched_normal_windows(
+    fault_runs: List[List[Dict[str, Any]]],
+    normal_runs: List[List[Dict[str, Any]]],
+    rng: random.Random,
+) -> List[List[Dict[str, Any]]]:
+    """Cut real normal runs into non-overlapping windows whose row counts follow
+    the fault-run row counts of the same file (one normal window per fault run).
+
+    Before v2.1 a fault record was a whole fault run while a normal record was a
+    fixed ``max_window`` chunk, so ``row_count`` / ``duration_sec`` alone separated
+    the classes.  No rows are invented: every window is a contiguous slice of a
+    recorded normal run; windows never share rows.
+    """
+    targets = sorted(len(r) for r in fault_runs)
+    if not targets:
+        return []
+    order = list(range(len(normal_runs)))
+    rng.shuffle(order)
+    pool: Dict[int, List[List[Dict[str, Any]]]] = defaultdict(list)
+    # Tile each normal run with lengths drawn cyclically from the fault lengths
+    lengths = targets[:]
+    rng.shuffle(lengths)
+    k = 0
+    for ri in order:
+        run = normal_runs[ri]
+        i = 0
+        while True:
+            L = lengths[k % len(lengths)]
+            if i + L > len(run):
+                break
+            pool[L].append(run[i : i + L])
+            i += L
+            k += 1
+    selected: List[List[Dict[str, Any]]] = []
+    for L in targets:
+        if pool[L]:
+            selected.append(pool[L].pop(rng.randrange(len(pool[L]))))
+        else:  # fall back to the closest available length
+            avail = [x for x in pool if pool[x]]
+            if not avail:
+                break
+            best = min(avail, key=lambda x: (abs(x - L), x))
+            selected.append(pool[best].pop(rng.randrange(len(pool[best]))))
+    return selected
+
+
 def _process_optical_file(
     csv_path: Path,
     subdomain: str,
@@ -192,9 +238,10 @@ def _process_optical_file(
 ) -> List[Dict[str, Any]]:
     rows_raw = _load_csv(csv_path)
     rows = []
-    for r in rows_raw:
+    for row_idx, r in enumerate(rows_raw):
         rows.append(
             {
+                "_row": row_idx,
                 "Timestamp": int(r["Timestamp"]),
                 "Type": r["Type"],
                 "ID": r["ID"],
@@ -224,18 +271,7 @@ def _process_optical_file(
     fault_runs = [run for run in runs if run[0]["Failure"]]
     normal_runs = [run for run in runs if not run[0]["Failure"]]
 
-    normal_windows: List[List[Dict[str, Any]]] = []
-    for run in normal_runs:
-        if len(run) <= max_window:
-            normal_windows.append(run)
-        else:
-            for i in range(0, len(run), max_window):
-                window = run[i : i + max_window]
-                if window:
-                    normal_windows.append(window)
-
-    rng.shuffle(normal_windows)
-    normal_windows = normal_windows[: len(fault_runs)]
+    normal_windows = _length_matched_normal_windows(fault_runs, normal_runs, rng)
 
     def make_record(run: List[Dict[str, Any]], is_fault: bool) -> Dict[str, Any]:
         run_sorted = sorted(run, key=lambda r: (r["Timestamp"], r["ID"]))
@@ -365,6 +401,7 @@ def _process_optical_file(
             },
             "provenance": {
                 "source_file": str(csv_path.relative_to(data_dir).as_posix()),
+                "source_ref": {"row_first": run[0]["_row"], "row_last": run[-1]["_row"]},
                 "license": "Public Research (InRete Lab / Sant'Anna)",
             },
             "split": "",
@@ -432,7 +469,7 @@ def _process_telecomts_file(
 ) -> List[Dict[str, Any]]:
     raw = _load_jsonl(jsonl_path)
     records = []
-    for entry in raw:
+    for line_idx, entry in enumerate(raw):
         start = _parse_iso_to_epoch(entry["start_time"])
         end = _parse_iso_to_epoch(entry["end_time"])
         duration = max(0.0, end - start)
@@ -482,7 +519,6 @@ def _process_telecomts_file(
                 "application": application,
                 "mobility": labels.get("mobility", "unknown"),
             },
-            "affected_kpis": affected_kpis,
             "statistics_compact": stats_compact,
             "description": clean_desc,
             "qna_count": len(entry.get("QnA", [])),
@@ -512,10 +548,13 @@ def _process_telecomts_file(
                 "details": {
                     "raw_labels": labels,
                     "troubleshooting_ticket": anomaly.get("troubleshooting_tickets", ""),
+                    # annotation of the anomaly itself (empty <=> normal): label-side only
+                    "affected_kpis": affected_kpis,
                 },
             },
             "provenance": {
                 "source_file": str(jsonl_path.relative_to(data_dir).as_posix()),
+                "source_ref": {"line": line_idx},
                 "license": "MIT",
             },
             "split": "",
@@ -875,24 +914,186 @@ def build_huawei(data_dir: Path, rng: random.Random) -> List[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 
-def assign_splits(records: List[Dict[str, Any]], rng: random.Random) -> None:
-    groups: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
+SPLIT_RATIOS = (0.70, 0.15)  # train, val; test = rest
+EMBARGO = "embargo"  # boundary windows overlapping another split; in no split
+
+
+def neutralize_time(records: List[Dict[str, Any]]) -> None:
+    """Move absolute capture times to provenance (label side).
+
+    Absolute epoch times were a perfect class proxy (TelecomTS normal captures are
+    stamped 2036, jamming 2024).  Observables keep only relative time:
+    ``timestamp_start = 0`` and ``timestamp_end = duration_sec``; optical
+    ``sample_points`` keep offsets from the window start.
+    """
     for rec in records:
-        groups[(rec["domain"], rec["ground_truth"]["fault_category"])].append(rec)
+        if "timestamp_start" not in rec or "timestamp_end" not in rec:
+            continue
+        t0, t1 = rec["timestamp_start"], rec["timestamp_end"]
+        rec.setdefault("provenance", {})["abs_time"] = {"start": t0, "end": t1, "unit": rec["time_unit"]}
+        rec["timestamp_start"] = 0.0
+        rec["timestamp_end"] = _round(float(t1 - t0))
+        rec["time_unit"] = "relative_s"
+        for pt in rec.get("evidence", {}).get("sample_points", []):
+            pt["Timestamp"] = pt["Timestamp"] - t0
+
+
+def _cut(n: int) -> Tuple[int, int]:
+    if n < 3:  # too small to cover all splits: keep in train
+        return n, 0
+    n_train = int(round(SPLIT_RATIOS[0] * n))
+    n_val = int(round(SPLIT_RATIOS[1] * n))
+    n_train = min(max(n_train, 1), n - 2)
+    n_val = min(max(n_val, 1), n - n_train - 1)
+    return n_train, n_val
+
+
+def _label(rec: Dict[str, Any]) -> str:
+    gt = rec.get("ground_truth", {})
+    return str(gt.get("root_cause", gt.get("fault_category", "")))
+
+
+def _abs(rec: Dict[str, Any]) -> Tuple[float, float]:
+    prov = rec.get("provenance")
+    t = prov.get("abs_time", {}) if isinstance(prov, dict) else {}
+    return (float(t.get("start", 0.0)), float(t.get("end", 0.0)))
+
+
+def assign_splits(records: List[Dict[str, Any]], rng: random.Random) -> None:
+    """Leak-free splits.
+
+    * Time-series sources (optical, telecomts): per (domain, root_cause,
+      source_file) windows are ordered by absolute capture time and cut
+      chronologically into train -> val -> test.  Embargo: a window that
+      overlaps in time with a window of the previous split gets
+      ``split = "embargo"`` and is used by no split, so no two windows in
+      different splits share a time range.
+    * Huawei incidents have no per-incident time (only the network's whole
+      alarm log); they are shuffled per network so every network is in every
+      split.
+    """
+    groups: Dict[Tuple[str, ...], List[Dict[str, Any]]] = defaultdict(list)
+    for rec in records:
+        if rec["domain"] == "huawei":
+            key: Tuple[str, ...] = (rec["domain"], str(rec.get("subdomain", "")))
+        else:
+            key = (rec["domain"], _label(rec), str(rec.get("provenance", {}).get("source_file", "")))
+        groups[key].append(rec)
 
     for key in sorted(groups.keys()):
         group = groups[key]
-        rng.shuffle(group)
         n = len(group)
-        n_train = int(round(0.70 * n))
-        n_val = int(round(0.15 * n))
-        for i, rec in enumerate(group):
-            if i < n_train:
-                rec["split"] = "train"
-            elif i < n_train + n_val:
-                rec["split"] = "val"
+        if key[0] == "huawei":
+            group.sort(key=lambda r: str(r.get("incident_id", "")))
+            rng.shuffle(group)
+            n_train, n_val = _cut(n)
+            for i, rec in enumerate(group):
+                rec["split"] = "train" if i < n_train else "val" if i < n_train + n_val else "test"
+            continue
+        group.sort(key=lambda r: (_abs(r), str(r.get("incident_id", ""))))
+        n_train, n_val = _cut(n)
+        labels = ["train"] * n_train + ["val"] * n_val + ["test"] * (n - n_train - n_val)
+        # embargo: windows of a later split that overlap in time with the
+        # previous split are excluded from every split (kept, not deleted)
+        for prev, nxt in (("train", "val"), ("val", "test")):
+            prev_end = max((_abs(r)[1] for r, lab in zip(group, labels) if lab == prev), default=float("-inf"))
+            for i, rec in enumerate(group):
+                if labels[i] == nxt and _abs(rec)[0] < prev_end:
+                    labels[i] = EMBARGO
+        for rec, lab in zip(group, labels):
+            rec["split"] = lab
+
+
+def cross_split_overlaps(records: List[Dict[str, Any]]) -> int:
+    """Window pairs of the same class and source file, in different
+    train/val/test splits, whose absolute time ranges overlap.  Must be 0."""
+    by_src: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
+    for rec in records:
+        prov = rec.get("provenance")
+        if (
+            rec.get("domain") != "huawei"
+            and isinstance(prov, dict)
+            and "abs_time" in prov
+            and rec.get("split") != EMBARGO
+        ):
+            by_src[(str(prov.get("source_file", "")), _label(rec))].append(rec)
+    bad = 0
+    for recs in by_src.values():
+        recs = sorted(recs, key=_abs)
+        for i, a in enumerate(recs):
+            a_end = _abs(a)[1]
+            for b in recs[i + 1 :]:
+                if _abs(b)[0] >= a_end:
+                    break
+                if a.get("split") != b.get("split"):
+                    bad += 1
+    return bad
+
+
+def _flatten(obj: Any, prefix: str = ""):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from _flatten(v, f"{prefix}.{k}" if prefix else k)
+    elif isinstance(obj, list):
+        yield prefix + "#len", len(obj)
+        if obj and all(isinstance(x, str) for x in obj):
+            yield prefix + "#set", "|".join(sorted(obj))
+    else:
+        yield prefix, obj
+
+
+def shortcut_audit(records: List[Dict[str, Any]], top: int = 5) -> Dict[str, Any]:
+    """Best accuracy one observable feature reaches with a single threshold
+    (numeric) or a lookup table (categorical, <=50 % unique values), per domain.
+
+    Values near 1.0 flag a shortcut the benchmark cannot rule out; compare with
+    ``majority_rate``.  Mostly-unique free text and per-sample lists
+    (``sample_points``, ``per_entity_summary``) are skipped.  In-sample score:
+    an upper bound for a one-rule classifier, not a held-out accuracy.
+    """
+    skip = {"ground_truth", "provenance", "split", "incident_id"}
+    out: Dict[str, Any] = {}
+    for dom in sorted({r["domain"] for r in records}):
+        recs = [r for r in records if r["domain"] == dom]
+        y = [_label(r) for r in recs]
+        n = len(recs)
+        feats: Dict[str, List[Tuple[Any, str]]] = defaultdict(list)
+        for r, lab in zip(recs, y):
+            obs = {k: v for k, v in r.items() if k not in skip}
+            for k, v in _flatten(obs):
+                if k.startswith(("evidence.sample_points", "evidence.per_entity_summary")):
+                    continue
+                feats[k].append((v, lab))
+        scores = []
+        for k, vals in feats.items():
+            if len(vals) != n:
+                continue
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v, _ in vals):
+                vals = sorted(vals, key=lambda t: t[0])
+                tot = Counter(lab for _, lab in vals)
+                left: Counter = Counter()
+                best = max(tot.values())
+                for i, (v, lab) in enumerate(vals):
+                    left[lab] += 1
+                    if i + 1 < n and vals[i + 1][0] == v:
+                        continue
+                    right = tot - left
+                    best = max(best, max(left.values()) + (max(right.values()) if right else 0))
             else:
-                rec["split"] = "test"
+                table: Dict[str, Counter] = defaultdict(Counter)
+                for v, lab in vals:
+                    table[str(v)][lab] += 1
+                if len(table) > 0.5 * n:
+                    continue
+                best = sum(max(c.values()) for c in table.values())
+            scores.append((round(best / n, 3), k))
+        scores.sort(key=lambda t: (-t[0], t[1]))
+        out[dom] = {
+            "n": n,
+            "majority_rate": round(max(Counter(y).values()) / n, 3),
+            "top_single_feature_accuracy": [{"feature": k, "accuracy": a} for a, k in scores[:top]],
+        }
+    return out
 
 
 # --------------------------------------------------------------------------- #
@@ -931,7 +1132,7 @@ def validate_records(records: List[Dict[str, Any]]) -> List[str]:
         "details",
     }
     required_prov_keys = {"source_file", "license"}
-    forbidden_evidence_keys = {"root_features", "troubleshooting_ticket", "labels"}
+    forbidden_evidence_keys = {"root_features", "troubleshooting_ticket", "labels", "affected_kpis"}
 
     domains = {"optical", "telecomts", "huawei"}
     splits = {"train", "val", "test"}
@@ -1017,12 +1218,19 @@ def validate_records(records: List[Dict[str, Any]]) -> List[str]:
                 errors.append(f"Record {inc_id} has unsorted evidence.sample_points")
 
         # split validity
-        if rec.get("split") not in splits:
+        if rec.get("split") not in splits | {EMBARGO}:
             errors.append(f"Record {inc_id} has invalid split {rec.get('split')}")
 
         # domain presence
         if rec.get("domain") not in domains:
             errors.append(f"Record {inc_id} has unknown domain {rec.get('domain')}")
+
+    n_overlap = cross_split_overlaps(records)
+    if n_overlap:
+        errors.append(f"{n_overlap} time-overlapping window pairs fall into different splits")
+    for rec in records:
+        if rec.get("time_unit") != "relative_s" or rec.get("timestamp_start") != 0.0:
+            errors.append(f"Record {rec.get('incident_id')} exposes absolute time in observables")
 
     # Ensure each domain/fault_category appears in all splits
     domain_fault_split: Dict[Tuple[str, str], set[str]] = defaultdict(set)
@@ -1032,6 +1240,7 @@ def validate_records(records: List[Dict[str, Any]]) -> List[str]:
             and "split" in rec
             and isinstance(rec.get("ground_truth"), dict)
             and "fault_category" in rec["ground_truth"]
+            and rec.get("split") != EMBARGO
         ):
             domain_fault_split[(rec["domain"], rec["ground_truth"]["fault_category"])].add(rec["split"])
     for (domain, fault), split_set in domain_fault_split.items():
@@ -1070,7 +1279,7 @@ def build_manifest(
     licenses = sorted({rec["provenance"]["license"] for rec in records})
 
     manifest = {
-        "schema_version": "2.0",
+        "schema_version": "2.1",
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "dataset_file": str(out_path.name),
         "sha256": sha,
@@ -1117,6 +1326,15 @@ def build_manifest(
             "source_files": sorted({rec["provenance"]["source_file"] for rec in records}),
         },
         "excluded_sources": excluded_sources,
+        "split_strategy": (
+            "optical/telecomts: chronological 70/15/15 per (root_cause, source_file) with "
+            "time-overlap embargo; huawei: seeded shuffle per network (no per-incident time)"
+        ),
+        "leakage_audit": {
+            "cross_split_time_overlaps": cross_split_overlaps(records),
+            "absolute_time_in_observables": False,
+            "single_feature_shortcuts": shortcut_audit(records),
+        },
         "generated_by": "scripts/build_unified_dataset.py (designed & audited with PERUN gpt-oss-120b, pure stdlib)",
     }
     return manifest
@@ -1133,6 +1351,7 @@ def build_dataset(data_dir: Path) -> Tuple[List[Dict[str, Any]], List[Dict[str, 
     records.extend(build_optical(data_dir, rng))
     records.extend(build_telecomts(data_dir, rng))
     records.extend(build_huawei(data_dir, rng))
+    neutralize_time(records)
 
     # Deterministic ordering before split assignment
     records.sort(key=lambda r: r["incident_id"])

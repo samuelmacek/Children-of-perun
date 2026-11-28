@@ -445,7 +445,7 @@ class TestUnifiedDatasetArtifact(unittest.TestCase):
         for domain in ("optical", "telecomts", "huawei"):
             domain_recs = [r for r in self.records if r["domain"] == domain]
             self.assertTrue(domain_recs, f"No records for domain {domain}")
-            rec_splits = {r["split"] for r in domain_recs}
+            rec_splits = {r["split"] for r in domain_recs} - {"embargo"}
             self.assertEqual(rec_splits, splits, f"Domain {domain} missing splits")
 
     def test_incident_id_prefixes_and_no_leak_words(self):

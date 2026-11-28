@@ -761,7 +761,7 @@ def test_assign_splits_deterministic():
     splits = Counter(r["split"] for r in recs)
     assert splits["train"] >= 1
     for r in recs:
-        assert r["split"] in {"train", "val", "test"}
+        assert r["split"] in {"train", "val", "test", "embargo"}
 
 
 def test_assign_splits_val_path():
@@ -788,14 +788,14 @@ def make_valid_record():
         "domain": "optical",
         "subdomain": "optical_transport",
         "network_or_segment": "seg",
-        "timestamp_start": 100,
-        "timestamp_end": 200,
+        "timestamp_start": 0.0,
+        "timestamp_end": 100.0,
         "duration_sec": 100,
-        "time_unit": "epoch_s",
+        "time_unit": "relative_s",
         "symptom_summary": "symptom",
         "affected_entities": ["A"],
         "kpi_summary": {"row_count": 1},
-        "evidence": {"sample_points": [{"Timestamp": 100}]},
+        "evidence": {"sample_points": [{"Timestamp": 0}]},
         "ground_truth": {
             "is_fault": True,
             "fault_category": "cat",
@@ -1225,3 +1225,80 @@ def test_entrypoint_via_runpy(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         runpy.run_path(str(repo_root / "scripts" / "build_unified_dataset.py"), run_name="__main__")
     assert exc.value.code in (0, 1)
+
+
+# --------------------------------------------------------------------------- #
+# v2.1 leakage fixes
+# --------------------------------------------------------------------------- #
+def _ts_rec(i, start, end, label="rf_jamming_interference", src="a.jsonl"):
+    return {
+        "incident_id": f"r{i:03d}",
+        "domain": "telecomts",
+        "ground_truth": {"root_cause": label, "fault_category": label},
+        "provenance": {"source_file": src, "abs_time": {"start": start, "end": end}},
+        "split": "",
+    }
+
+
+def test_assign_splits_chronological_with_embargo():
+    # 20 sliding windows, 12 s long, stride 5 s -> every neighbour overlaps
+    recs = [_ts_rec(i, 5.0 * i, 5.0 * i + 12.0) for i in range(20)]
+    bud.assign_splits(recs, bud.random.Random(0))
+    order = [r["split"] for r in sorted(recs, key=lambda r: r["provenance"]["abs_time"]["start"])]
+    seen = [s for s in order if s != "embargo"]
+    assert seen == sorted(seen, key=["train", "val", "test"].index)
+    assert {"train", "val", "test", "embargo"} == set(order)
+    assert bud.cross_split_overlaps(recs) == 0
+
+
+def test_cross_split_overlaps_detects_leak():
+    recs = [_ts_rec(0, 0.0, 10.0), _ts_rec(1, 5.0, 15.0)]
+    recs[0]["split"], recs[1]["split"] = "train", "test"
+    assert bud.cross_split_overlaps(recs) == 1
+    recs[1]["split"] = "embargo"
+    assert bud.cross_split_overlaps(recs) == 0
+
+
+def test_neutralize_time_moves_absolute_time_to_provenance():
+    rec = {
+        "timestamp_start": 1000.0,
+        "timestamp_end": 1012.5,
+        "time_unit": "epoch_s",
+        "evidence": {"sample_points": [{"Timestamp": 1000}, {"Timestamp": 1010}]},
+        "provenance": {},
+    }
+    bud.neutralize_time([rec])
+    assert rec["timestamp_start"] == 0.0 and rec["timestamp_end"] == 12.5
+    assert rec["time_unit"] == "relative_s"
+    assert rec["provenance"]["abs_time"]["start"] == 1000.0
+    assert [p["Timestamp"] for p in rec["evidence"]["sample_points"]] == [0, 10]
+
+
+def test_validate_rejects_affected_kpis_and_absolute_time():
+    rec = make_valid_record()
+    rec["evidence"]["affected_kpis"] = ["DL_BLER"]
+    rec["timestamp_start"], rec["time_unit"] = 5, "epoch_s"
+    errors = bud.validate_records([rec])
+    assert any("affected_kpis" in e for e in errors)
+    assert any("absolute time" in e for e in errors)
+
+
+def test_length_matched_normal_windows_no_overlap():
+    rng = bud.random.Random(1)
+    fault_runs = [[{"_row": i}] * n for i, n in enumerate((3, 5, 4))]
+    normal_runs = [[{"_row": 100 + i} for i in range(40)]]
+    wins = bud._length_matched_normal_windows(fault_runs, normal_runs, rng)
+    assert sorted(len(w) for w in wins) == [3, 4, 5]
+    rows = [r["_row"] for w in wins for r in w]
+    assert len(rows) == len(set(rows))
+
+
+def test_shortcut_audit_flags_perfect_feature():
+    recs = []
+    for i in range(10):
+        lab = "a" if i < 5 else "b"
+        recs.append({"domain": "d", "incident_id": str(i), "kpi_summary": {"x": i, "noise": i % 2},
+                     "ground_truth": {"root_cause": lab}, "provenance": {}, "split": "train"})
+    out = bud.shortcut_audit(recs)
+    assert out["d"]["top_single_feature_accuracy"][0] == {"feature": "kpi_summary.x", "accuracy": 1.0}
+    assert out["d"]["majority_rate"] == 0.5
