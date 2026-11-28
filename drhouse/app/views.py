@@ -125,6 +125,8 @@ def investigation():
         from drhouse.app.real_views import render
         return render(*st.session_state['real_selection'])
     s = st.session_state.get('selected_incident', SCENARIOS[0]); ds = dataset(s); ev = arrivals(ds); incident = state(s)
+    if not incident.get('opened'):  # open on the full picture; replay can rewind
+        incident['clock'] = len(ev)-1; incident['opened'] = True
     incident['clock'] = min(incident['clock'],len(ev)-1)
     st.title(ds.meta['title'])
     st.write(f"{incident['status']} · {ds.meta['symptom_summary']}")
@@ -136,6 +138,7 @@ def investigation():
         incident['status']='Acknowledged'; log(incident, ev.iloc[incident['clock']]['when'], 'Operator', 'Acknowledged incident'); st.rerun()
     if incident['status'] == 'Acknowledged' and st.button('Start investigation', type='primary'):
         incident['status']='Investigating'; log(incident, ev.iloc[incident['clock']]['when'], 'Operator', 'Started investigation'); st.rerun()
+    map_slot = st.container()
     st.subheader('Incident replay')
     speed = st.selectbox('Replay speed', [1,5,20], format_func=lambda n: f'{n} events per second', key='speed_'+s)
     @st.fragment(run_every='1s' if incident['playing'] else None)
@@ -175,6 +178,8 @@ def investigation():
             incident['round_playing'] = incident['round'] < len(inv.rounds)-1
             log(incident, cutoff, 'Engine', 'Advanced evidence round'); st.rerun()
     round_replay()
+    with map_slot:
+        map_view(sliced,eng,rnd,cutoff)
     cols=st.columns(len(STEPS))
     for i, name in enumerate(STEPS):
         if cols[i].button(name, key='step_'+str(i), type='primary' if st.session_state.get('step',0)==i else 'secondary'):
@@ -183,7 +188,6 @@ def investigation():
     if step==0:
         st.header('What happened?')
         st.write(f"{len(eng.ctx.affected)} affected entities identified from the data available by {cutoff}.")
-        map_view(sliced,eng,rnd,cutoff)
     elif step==1:
         st.header('What would I assume?')
         first=inv.rounds[0]; leader=max(first.posterior,key=first.posterior.get)
