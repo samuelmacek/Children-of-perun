@@ -24,10 +24,11 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from collections import Counter
 from functools import lru_cache
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any, Iterable, List, Tuple
 
 import numpy as np
 import pandas as pd
@@ -49,11 +50,13 @@ UNKNOWN_PRIOR = 0.04
 SKIP = {"sampling_rate_hz", "row_count", "router_count", "device_count"}
 
 # keyword -> (source id, title, reliability); first match wins
+# NOTE: the ``qot`` rule is placed *before* ``rf_phy`` so that whole‑token matches
+# (e.g. ``osnr``) are caught correctly and do not fall through the ``snr`` key.
 SOURCE_RULES: tuple[tuple[tuple[str, ...], str, str, float], ...] = (
+    (("osnr", "ber", "q_factor", "cd_"), "qot", "Optical quality of transmission (OSNR, BER, Q)", 0.9),
     (("rsrp", "rsrq", "sinr", "snr", "bler", "cqi", "ri_"), "rf_phy", "RF / PHY layer (RSRP, SNR, BLER)", 0.85),
     (("mcs", "prb", "nprb", "sched", "harq"), "mac_sched", "MAC scheduler (MCS, PRB)", 0.85),
     (("bytes", "buffer", "throughput", "tx_", "rx_", "latency", "delay"), "traffic", "User traffic (bytes, buffer, latency)", 0.9),
-    (("osnr", "ber", "q_factor", "cd_"), "qot", "Optical quality of transmission (OSNR, BER, Q)", 0.9),
     (("power", "pin", "pout"), "optical_power", "Amplifier / channel optical power", 0.9),
     (("bgp", "route", "routes"), "routing", "Routing control plane (BGP, routes)", 0.9),
     (("carrier", "drops", "flap", "interface"), "interfaces", "Interface counters (drops, carrier)", 0.9),
@@ -61,10 +64,16 @@ SOURCE_RULES: tuple[tuple[tuple[str, ...], str, str, float], ...] = (
 
 
 def _source_for(feature: str) -> tuple[str, str, float]:
+    """Return (source_id, title, reliability) for a KPI name."""
     f = feature.lower()
     for keys, sid, title, rel in SOURCE_RULES:
-        if any(k in f for k in keys):
-            return sid, title, rel
+        if sid == "qot":
+            # whole‑token match for the optical quality keywords
+            if re.search(r"(^|_)(ber|osnr|q_factor|cd)(_|$)", f):
+                return sid, title, rel
+        else:
+            if any(k in f for k in keys):
+                return sid, title, rel
     return "metrics", "Other KPIs", 0.85
 
 
@@ -112,6 +121,123 @@ def _entropy(counts: Iterable[int]) -> float:
     return float(-(p * np.log2(p)).sum())
 
 
+def _gini(y: np.ndarray, n_classes: int) -> float:
+    """Standard Gini impurity (balanced class weights)."""
+    counts = np.bincount(y, minlength=n_classes)
+    total = counts.sum()
+    if total == 0:
+        return 0.0
+    probs = counts / total
+    return 1.0 - np.sum(probs ** 2)
+
+
+def _tree_thresholds(
+    X: pd.DataFrame,
+    yi: np.ndarray,
+    n_classes: int,
+    max_depth: int = 5,
+    min_leaf: int = 5,
+) -> List[Tuple[str, float]]:
+    """
+    Build a CART‑style tree (Gini impurity, balanced class weights) and
+    return all (feature, threshold) splits that were performed.
+
+    * Candidate thresholds are the unique quantiles of each column:
+      np.quantile(col, np.linspace(0.02, 0.98, 49)).
+    * NaN rows are ignored for impurity calculation and are sent to the left
+      child when a split is evaluated.
+    * Recursion stops when ``depth == max_depth`` or the node contains fewer
+      than ``2 * min_leaf`` samples or is pure.
+    * The function returns a list without duplicate (feature, threshold) pairs.
+    """
+    # Pre‑compute candidate thresholds per feature (ignore NaNs)
+    cand_thresh: dict[str, np.ndarray] = {}
+    col_arrays: dict[str, np.ndarray] = {}
+    for feat in X.columns:
+        col = X[feat].to_numpy(dtype=float)
+        col_arrays[feat] = col
+        ok = ~np.isnan(col)
+        if ok.sum() == 0:
+            continue
+        vals = col[ok]
+        # 49 quantiles between 2% and 98%
+        thresh = np.unique(np.quantile(vals, np.linspace(0.02, 0.98, 49)))
+        cand_thresh[feat] = thresh
+
+    splits: List[Tuple[str, float]] = []
+
+    def recurse(indices: np.ndarray, depth: int) -> None:
+        if depth >= max_depth or len(indices) < 2 * min_leaf:
+            return
+        y_node = yi[indices]
+        if np.all(y_node == y_node[0]):  # pure node
+            return
+
+        best_gain = -np.inf
+        best_feat = None
+        best_thr = None
+        best_left = best_right = None
+
+        # evaluate every feature
+        for feat, thr_arr in cand_thresh.items():
+            col = col_arrays[feat]
+            col_vals = col[indices]
+
+            # mask for non‑NaN values (used for impurity)
+            ok_mask = ~np.isnan(col_vals)
+
+            # If all values are NaN we cannot split meaningfully
+            if not ok_mask.any():
+                continue
+
+            for thr in thr_arr:
+                # left: NaNs OR value <= thr
+                left_mask = np.isnan(col_vals) | (col_vals <= thr)
+                right_mask = ~np.isnan(col_vals) & (col_vals > thr)
+
+                # enforce min_leaf on *non‑NaN* samples that actually go to each side
+                if left_mask.sum() < min_leaf or right_mask.sum() < min_leaf:
+                    continue
+
+                left_y = yi[indices[left_mask]]
+                right_y = yi[indices[right_mask]]
+
+                # weighted Gini impurity
+                n = len(indices)
+                left_imp = _gini(left_y, n_classes)
+                right_imp = _gini(right_y, n_classes)
+                weighted_imp = (len(left_y) / n) * left_imp + (len(right_y) / n) * right_imp
+                gain = _gini(y_node, n_classes) - weighted_imp
+
+                if gain > best_gain:
+                    best_gain = gain
+                    best_feat = feat
+                    best_thr = thr
+                    best_left = indices[left_mask]
+                    best_right = indices[right_mask]
+
+        if best_feat is None:
+            return
+
+        splits.append((best_feat, float(best_thr)))
+        # Recurse on children
+        recurse(best_left, depth + 1)
+        recurse(best_right, depth + 1)
+
+    # start recursion with all rows
+    recurse(np.arange(len(yi)), 0)
+
+    # remove possible duplicates (should not happen, but guard)
+    uniq: List[Tuple[str, float]] = []
+    seen = set()
+    for f, t in splits:
+        key = (f, round(t, 12))
+        if key not in seen:
+            seen.add(key)
+            uniq.append((f, t))
+    return uniq
+
+
 @lru_cache(maxsize=2)
 def _all_records(path: str | None = None) -> tuple[dict[str, Any], ...]:
     return tuple(unified.load_unified(path or unified.DEFAULT_DATASET_PATH, include_labels=True))
@@ -136,12 +262,17 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
     yi = np.array([classes.index(v) for v in y])
     h0 = _entropy(np.bincount(yi, minlength=len(classes)))
 
+    # ------------------------------------------------------------------
+    # 1.  Quantile‑based candidate checks (existing logic)
+    # ------------------------------------------------------------------
     cands: list[Check] = []
+    iqr_by_feat: dict[str, float] = {}
     for feat in X.columns:
         col = X[feat].to_numpy(dtype=float)
         ok = ~np.isnan(col)
         vals = col[ok]
         iqr = float(np.subtract(*np.percentile(vals, [75, 25]))) or float(np.std(vals)) or 1.0
+        iqr_by_feat[feat] = iqr
         seen: set[float] = set()
         for q in QUANTILES:
             t = float(np.quantile(vals, q))
@@ -161,8 +292,9 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
             cands.append(Check(f"{sid}|{feat}_{'hi' if op == '>=' else 'lo'}_{q:g}", feat, op, t,
                                max(iqr / 2.0, 1e-9), sid, gain))
 
-    # one-vs-rest score: how well a check separates class k from the rest,
-    # with both groups weighted equally so that small classes get checks too
+    # ------------------------------------------------------------------
+    # 2.  One‑vs‑rest scoring and selection of checks
+    # ------------------------------------------------------------------
     def ovr(c: Check, k: int) -> float:
         col = X[c.feature].to_numpy(dtype=float)
         ok = ~np.isnan(col)
@@ -198,6 +330,24 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
             break
         take(c)
 
+    # ------------------------------------------------------------------
+    # 3.  Tree‑derived thresholds (new requirement)
+    # ------------------------------------------------------------------
+    tree_splits = _tree_thresholds(X, yi, len(classes), max_depth=5, min_leaf=5)
+    for feat, thr in tree_splits:
+        if len(chosen) >= MAX_OBS + 24:
+            break
+        scale = max(iqr_by_feat.get(feat, 1.0) / 2.0, 1e-9)
+        # duplicate‑threshold guard (same as in ``take`` but without per‑feature limit)
+        if any(o.feature == feat and abs(o.threshold - thr) <= 0.25 * scale for o in chosen):
+            continue
+        sid = _source_for(feat)[0]
+        obs_id = f"{sid}|{feat}_tree_{thr:.4g}"
+        chosen.append(Check(obs_id, feat, ">=", thr, scale, sid, 0.0))
+
+    # ------------------------------------------------------------------
+    # 4.  Expectations per hypothesis
+    # ------------------------------------------------------------------
     expects: dict[str, dict[str, float]] = {h: {} for h in classes}
     for c in chosen:
         col = X[c.feature].to_numpy(dtype=float)
@@ -208,12 +358,18 @@ def fit(domain: str, splits: tuple[str, ...] = ("train",), path: str | None = No
             p = (flag[m].sum() + 1.0) / (m.sum() + 2.0)
             expects[h][c.obs_id] = float(min(EXPECT_CLIP[1], max(EXPECT_CLIP[0], p)))
 
+    # ------------------------------------------------------------------
+    # 5.  Priors
+    # ------------------------------------------------------------------
     freq = Counter(y)
     k = len(classes)
     priors = {h: (1 - PRIOR_SHRINK) * (freq[h] + 1) / (len(y) + k) + PRIOR_SHRINK / k for h in classes}
     z = sum(priors.values())
     priors = {h: (1 - UNKNOWN_PRIOR) * p / z for h, p in priors.items()}
 
+    # ------------------------------------------------------------------
+    # 6.  Sources and initial source selection
+    # ------------------------------------------------------------------
     sources: dict[str, tuple[str, float]] = {}
     for c in chosen:
         sid, title, rel = _source_for(c.feature)
