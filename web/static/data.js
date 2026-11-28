@@ -16,6 +16,6 @@ window.DrData=(()=>{
    root.append(button('Pripnúť aktuálny pohľad',()=>pin({table:s.table,search:s.search,column:s.column,value:s.value,sort:s.sort,direction:s.direction,total:d.total,daily:d.daily,attribute:s.attribute,groups:s.groups,shares:d.shares[s.attribute]||[]})));
   }return {load,render,state:s};
  }
- function compare(root,items){root.replaceChildren();root.append(el('p','Porovnanie dostupných súhrnov príznakov naprieč situáciami.'));const table=el('table'),header=el('tr');['Mesto','Situácia','Výskyty príznaku','Dotknutí'].forEach(c=>header.append(el('th',c)));table.append(header);items.forEach(x=>{const tr=el('tr');[x.city,x.symptom,x.records+' '+(x.unit||''),x.affected].forEach(v=>tr.append(el('td',v)));table.append(tr)});root.append(table)}
+ function compare(root,items){root.replaceChildren();root.append(el('p','Porovnanie dostupných súhrnov príznakov naprieč situáciami.'));const table=el('table'),header=el('tr');['Mesto','Situácia','Výskyty príznaku','Dotknutí'].forEach(c=>header.append(el('th',c)));table.append(header);items.forEach(x=>{const tr=el('tr');[x.city,x.symptom,x.records+' '+(x.unit?DrOverview.unit(x.records,DrOverview.symptomKey(x.unit)):''),x.affected+(x.affected_unit?' '+DrOverview.unit(x.affected,x.affected_unit):'')].forEach(v=>tr.append(el('td',v)));table.append(tr)});root.append(table)}
  return {create,compare};
 })();

@@ -41,6 +41,8 @@ def situation_list():
         rows = symptom_rows(Engine(ds).ctx)
         counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
         items.append({'id': identifier, 'city': city, 'symptom': symptom, 'x': x, 'y': y,
+                      'type': {'hero_dsl': 'internet', 'cell_gps': 'mobil', 'churn_sms': 'zakaznici'}[case],
+                      'affected_unit': {'hero_dsl': 'line', 'cell_gps': 'cell', 'churn_sms': 'customer'}[case],
                       'unit': UNITS[case], 'records': len(rows), 'affected': int(rows[spec['entity']].nunique()),
                       'daily': [{'date': str(day), 'count': int(count)} for day, count in counts.items()]})
     return items
