@@ -9,6 +9,7 @@ from drhouse.core.engine import Engine, Investigation
 from drhouse.core.report import build_report, evidence_matrix
 from drhouse.data.generator import GENERATORS, make
 from web import sk
+from web.branding import PRODUCT_NAME
 
 
 UNITS = {'hero_dsl': 'sťažnosti', 'cell_gps': 'hodiny-merania so zhoršením', 'churn_sms': 'odchody'}
@@ -160,7 +161,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
 
 def markdown(data):
     r = data['report']
-    lines = ['# Vyšetrovanie Dr. House', '', data['title'], '']
+    lines = [f'# Vyšetrovanie {PRODUCT_NAME}', '', data['title'], '']
     lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
     lines += ['## Dôkazy'] + ['- ' + x for x in (data['suspects'][0]['fits'] if data['suspects'] else [])] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
     if r['status'] == 'DIAGNOSED':

@@ -165,9 +165,9 @@ class Element {
  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.classList={add(){},remove(){},contains(){return false},toggle(){}};}
  append(...xs){xs.forEach(x=>{this.children.push(x);x.parentNode=this})}
  appendChild(x){this.append(x);return x} replaceChildren(...xs){this.children=[];this.append(...xs)}
- setAttribute(k,v){this.attributes[k]=v} addEventListener(){} querySelectorAll(){return []} focus(){}
+ setAttribute(k,v){this.attributes[k]=v} removeAttribute(k){delete this.attributes[k]} addEventListener(){} querySelectorAll(){return []} focus(){}
 }
-const elements={}; global.window=global;global.document={createElement:t=>new Element(t),createElementNS:(n,t)=>new Element(t),getElementById:id=>elements[id]||(elements[id]=new Element('div')),querySelector:()=>new Element('div'),addEventListener(){}};
+const elements={}; global.window=global;global.document={createElement:t=>new Element(t),createElementNS:(n,t)=>new Element(t),getElementById:id=>elements[id]||(elements[id]=new Element('div')),querySelector:()=>new Element('div'),querySelectorAll:()=>[],addEventListener(){}};
 global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};
 for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
@@ -266,3 +266,25 @@ def test_overview_uses_real_slovak_boundary_and_geographic_markers():
     assert "c.code==='SVK'" in script
     assert 'Math.cos(48.75*Math.PI/180)' in script
     assert all(name in script for name in ('Dunaj', 'Váh', 'Hron', 'Hornád'))
+
+
+def test_product_identity_is_shared_by_page_and_report():
+    from web.branding import PRODUCT_NAME
+    from web.server import Handler
+    import inspect
+
+    page = (STATIC / 'index.html').read_text()
+    assert page.count('{{PRODUCT_NAME}}') == 2
+    assert 'Hľadáme skutočnú príčinu' in page
+    assert PRODUCT_NAME in markdown(investigate('hero_dsl'))
+    assert "html.escape(PRODUCT_NAME)" in inspect.getsource(Handler.do_GET)
+    assert 'Dr. House' not in page
+
+
+def test_shared_navigation_and_local_logo_fallback():
+    page = (STATIC / 'index.html').read_text()
+    assert all('id="nav-' + item + '"' in page for item in
+               ('start', 'investigation', 'data', 'analytics', 'proof'))
+    assert 'src="/logo.png"' in page
+    assert '<svg viewBox="0 0 40 40"' in page
+    assert 'aria-describedby="nav-hint"' in page
