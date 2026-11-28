@@ -70,7 +70,7 @@ def _write_csv(path: Path, rows: list[dict]):
 
 
 def _write_jsonl(path: Path, records: list[dict]):
-    with path.open("w") as f:
+    with path.open("w", encoding='utf-8') as f:
         for rec in records:
             json.dump(rec, f)
             f.write("\n")

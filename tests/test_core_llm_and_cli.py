@@ -67,7 +67,7 @@ def test_load_env_reads_perun_env(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "dotenv", dummy_dotenv)
 
     perun_file = tmp_path / "perun.env"
-    perun_file.write_text("PERUN_BASE_URL=https://example.com\nPERUN_API_KEY=secret")
+    perun_file.write_text("PERUN_BASE_URL=https://example.com\nPERUN_API_KEY=secret", encoding='utf-8')
     monkeypatch.setattr(llm, "ROOT", tmp_path)
 
     llm._load_env()
@@ -432,8 +432,8 @@ def test_cli_entrypoint_via_runpy(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "Engine", DummyEngineCLI)
     monkeypatch.setattr(cli, "build_report", lambda eng, inv: rep)
     monkeypatch.setattr(cli, "render_text", lambda *a: "E")
-    monkeypatch.setattr(Path, "is_dir", lambda self: False)
 
+    # No Path.is_dir patch here: runpy re-imports the CLI and the engine needs glob() to find its cases.
     # Set argv as required: single positional target plus mode flag
     monkeypatch.setattr(sys, "argv", ["drhouse.cli", "hero_dsl", "--mode", "hidden"])
     with pytest.raises(SystemExit) as exc:

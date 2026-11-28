@@ -1,0 +1,3 @@
+# dataset checksum is computed over LF line endings
+data/unified_telco_rca*.jsonl text eol=lf
+data/unified_telco_rca_manifest.json text eol=lf

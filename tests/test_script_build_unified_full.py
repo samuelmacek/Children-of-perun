@@ -118,7 +118,7 @@ def test_load_csv_and_jsonl(tmp_path):
 
     jsonl_path = tmp_path / "data.jsonl"
     lines = [json.dumps({"c": 3}), "", json.dumps({"c": 4})]
-    jsonl_path.write_text("\n".join(lines))
+    jsonl_path.write_text("\n".join(lines), encoding='utf-8')
     assert bud._load_jsonl(jsonl_path) == [{"c": 3}, {"c": 4}]
 
 
@@ -220,7 +220,7 @@ def test_load_npy_unsupported_endian(tmp_path):
 # --------------------------------------------------------------------------- #
 def test_process_optical_file_empty(tmp_path):
     empty_csv = tmp_path / "empty.csv"
-    empty_csv.write_text("Timestamp,Type,ID,BER,OSNR,InputPower,OutputPower,Failure\n")
+    empty_csv.write_text("Timestamp,Type,ID,BER,OSNR,InputPower,OutputPower,Failure\n", encoding='utf-8')
     recs = bud._process_optical_file(
         empty_csv,
         subdomain="hard_failure",
@@ -315,7 +315,7 @@ def test_process_telecomts_file_non_fault(tmp_path):
         "QnA": [],
         "sampling_rate": 5,
     }
-    jsonl_path.write_text(json.dumps(entry) + "\n")
+    jsonl_path.write_text(json.dumps(entry) + "\n", encoding='utf-8')
     recs = bud._process_telecomts_file(
         jsonl_path,
         subdomain="normal_congestion",
@@ -346,7 +346,7 @@ def test_process_telecomts_file_fault(tmp_path):
         "QnA": [{"q": "a"}],
         "sampling_rate": 10,
     }
-    jsonl_path.write_text(json.dumps(entry) + "\n")
+    jsonl_path.write_text(json.dumps(entry) + "\n", encoding='utf-8')
     recs = bud._process_telecomts_file(
         jsonl_path,
         subdomain="rf_jamming_file",
@@ -550,11 +550,11 @@ def test_build_telecomts_integration(tmp_path):
         "QnA": [],
         "sampling_rate": 10,
     }
-    jam_path.write_text(json.dumps(jam_entry) + "\n")
+    jam_path.write_text(json.dumps(jam_entry) + "\n", encoding='utf-8')
 
     # youtube file (fault)
     yt_path = base / "anomalous" / "jammer" / "YouTube" / "processed" / "chunked.jsonl"
-    yt_path.write_text(jam_path.read_text())
+    yt_path.write_text(jam_path.read_text(encoding='utf-8'), encoding='utf-8')
 
     # normal congestion file
     cong_path = base / "normal" / "stationary" / "Zone_A" / "congestion" / "File" / "processed" / "chunked.jsonl"
@@ -568,7 +568,7 @@ def test_build_telecomts_integration(tmp_path):
         "QnA": [],
         "sampling_rate": 5,
     }
-    cong_path.write_text(json.dumps(normal_entry) + "\n")
+    cong_path.write_text(json.dumps(normal_entry) + "\n", encoding='utf-8')
 
     records = bud.build_telecomts(tmp_path, bud.random.Random(0))
     # Expect three records
@@ -966,7 +966,7 @@ def test_validate_records_unknown_domain():
 # --------------------------------------------------------------------------- #
 def test_build_manifest_with_excluded(tmp_path, monkeypatch):
     out_path = tmp_path / "out.jsonl"
-    out_path.write_text("line1\nline2\n")
+    out_path.write_text("line1\nline2\n", encoding='utf-8')
     monkeypatch.setattr(bud, "_sha256_of_file", lambda p: "deadbeef")
     recs = [
         {
@@ -1027,11 +1027,11 @@ def test_write_outputs(tmp_path):
     ]
     bud.write_outputs(recs, out_path, manifest_path, [])
     # Verify JSONL content
-    lines = out_path.read_text().strip().splitlines()
+    lines = out_path.read_text(encoding='utf-8').strip().splitlines()
     assert len(lines) == 1
     assert json.loads(lines[0])["incident_id"] == "id-001"
     # Verify manifest content
-    manifest = json.loads(manifest_path.read_text())
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     assert manifest["total_records"] == 1
     assert manifest["counts_by_domain"] == {"optical": 1}
 
@@ -1180,10 +1180,10 @@ def test_entrypoint_via_runpy(tmp_path, monkeypatch):
         "QnA": [],
         "sampling_rate": 10,
     }
-    jam_path.write_text(json.dumps(jam_entry) + "\n")
+    jam_path.write_text(json.dumps(jam_entry) + "\n", encoding='utf-8')
 
     yt_path = base / "anomalous" / "jammer" / "YouTube" / "processed" / "chunked.jsonl"
-    yt_path.write_text(jam_path.read_text())
+    yt_path.write_text(jam_path.read_text(encoding='utf-8'), encoding='utf-8')
 
     cong_path = base / "normal" / "stationary" / "Zone_A" / "congestion" / "File" / "processed" / "chunked.jsonl"
     normal_entry = {
@@ -1196,7 +1196,7 @@ def test_entrypoint_via_runpy(tmp_path, monkeypatch):
         "QnA": [],
         "sampling_rate": 5,
     }
-    cong_path.write_text(json.dumps(normal_entry) + "\n")
+    cong_path.write_text(json.dumps(normal_entry) + "\n", encoding='utf-8')
 
     # huawei – create datasets 1‑6 (empty alarm/rca, trivial npy)
     for net in (1, 2, 3, 5, 6):

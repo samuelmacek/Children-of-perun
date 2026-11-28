@@ -53,3 +53,19 @@ def event(s):
     if re.search(r'\b(?:FAN|FAIL|WARN|ERROR|RUN|BATCH|processed|stale|upgrade|change|auto-cleared)\b', s, re.I):
         return 'Záznam udalosti'
     return s
+
+
+ANCHOR_FIRST = 'Prvý dojem: {name} ({p:.0f} %)'
+ANCHOR_FINAL = 'Záver: {name} ({p:.0f} %)'
+ANCHOR_CHANGED = (
+    '{k} rozhodujúcich zistení vyvrátilo prvý dojem',
+    '{k} rozhodujúce zistenie vyvrátilo prvý dojem',
+    '{k} rozhodujúce zistenia vyvrátili prvý dojem',
+    '{k} rozhodujúce zistenia vyvrátili prvý dojem',
+)
+ANCHOR_STOOD = 'Prvý dojem obstál vo všetkých rozhodujúcich testoch'
+ANCHOR_WARNINGS = {
+    'HIGH': 'Prvý dojem stál najmä na tom, že je táto príčina bežná',
+    'MEDIUM': 'Prvý dojem vyvrátili dôkazy',
+    'LOW': '',
+}

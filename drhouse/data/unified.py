@@ -138,8 +138,8 @@ def verify_integrity(
     line_count = 0
     try:
         with dataset_path.open("rb") as f:
-            for chunk in iter(lambda: f.read(8192), b""):
-                sha256.update(chunk)
+            # Hash with LF line endings so a Windows (CRLF) checkout verifies too.
+            sha256.update(f.read().replace(b"\r\n", b"\n"))
     except OSError:
         return False
 

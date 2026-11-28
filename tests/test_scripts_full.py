@@ -110,6 +110,7 @@ def test_huawei_main_via_runpy(monkeypatch, tmp_path):
 
 # ---------- download_rcaeval ----------
 def _import_rcaeval():
+    pytest.importorskip("huggingface_hub")  # optional: only needed to download RCAEval
     return importlib.import_module("scripts.download_rcaeval")
 
 
@@ -341,7 +342,7 @@ def test_build_summary_csv(tmp_path):
     out_csv = tmp_path / "summary.csv"
     rows = tel.build_summary_csv([jsonl_path], out_csv)
     assert rows == 2
-    with out_csv.open(newline="") as f:
+    with out_csv.open(newline="", encoding='utf-8') as f:
         reader = csv.DictReader(f)
         header = reader.fieldnames
         assert "source_file" in header
@@ -362,7 +363,7 @@ def test_build_summary_csv_skip_missing(tmp_path):
     assert rows == 0
     # If the file was created, it must be empty; otherwise, its absence is also acceptable.
     if out_csv.exists():
-        assert out_csv.read_text() == ""
+        assert out_csv.read_text(encoding='utf-8') == ""
 
 
 def test_download_telecomts_flow(monkeypatch, tmp_path, capsys):

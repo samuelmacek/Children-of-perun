@@ -304,7 +304,7 @@ def main() -> None:
         "anchor_risk_trap",
         "anchor_risk_control",
     ]
-    with out_path.open("w", newline="") as f:
+    with out_path.open("w", newline="", encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         for method in methods:
