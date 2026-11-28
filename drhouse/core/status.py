@@ -276,7 +276,7 @@ def evaluate_status(
 
 
 def _single_status(eng, inv) -> dict[str, Any]:
-    """Adam (engine/perun-v2): unified single-cause status."""
+    """Single-hypothesis status (legacy wrapper kept for backward compatibility)."""
     measured_map = {m.obs_id: m for m in inv.measured.values()}
     available_sources = set(inv.final.sources)
     # uniform posterior is already stored in the final round
@@ -291,8 +291,8 @@ def _single_status(eng, inv) -> dict[str, Any]:
     return st
 
 
-def investigation_status(eng, inv) -> dict[str, object]:
-    """Integration: Adam's single-cause status + Patrik's residual second-cause layer (engine/overlap)."""
+def investigation_status(eng, inv) -> dict[str, Any]:
+    """Return the existing status contract plus optional residual evidence."""
     from .overlap import residual_overlap
 
     result = _single_status(eng, inv)

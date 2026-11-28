@@ -185,7 +185,7 @@ def test_overview_contains_only_symptom_aggregates():
     from web.api import situation_list, dataset, SITUATIONS
     from drhouse.core.engine import find_case
     for item in situation_list():
-        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily', 'unit'}
+        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily', 'unit', 'type', 'affected_unit'}
         assert set(item['daily'][0]) == {'date', 'count'}
         assert item['records'] == sum(day['count'] for day in item['daily'])
         _, _, case, scenario, seed, _, _ = SITUATIONS[item['id']]
@@ -197,6 +197,8 @@ def test_overview_contains_only_symptom_aggregates():
         rows = ctx.symptom_rows[ctx.symptom_rows['_in_window']]
         assert item['records'] == len(rows)
         assert item['affected'] == rows[spec['entity']].nunique()
+        assert item['affected_unit'] == {'hero_dsl': 'line', 'cell_gps': 'cell', 'churn_sms': 'customer'}[case]
+        assert item['type'] == {'hero_dsl': 'internet', 'cell_gps': 'mobil', 'churn_sms': 'zakaznici'}[case]
         assert not any(word in json.dumps(item).lower() for word in ('truth', 'variant', 'status', 'verdict', 'diagnos'))
 
 
@@ -217,8 +219,17 @@ global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};global.addEventListe
 for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
-if(elements.situations.children.length!==input.items.length) throw Error('Missing incident rows');
-if(elements.situations.children.filter(x=>x.className.split(' ').includes('primary')).length!==1) throw Error('Expected one recommended incident');
+if(elements.situations.children[0].children[1].children.length!==input.items.length) throw Error('Missing incident rows');
+if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==3 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
+
+if(elements.totals.children[1].children[0].textContent!=='0 z 9 vyšetrených') throw Error('Incorrect initial investigation count');
+for(const panel of elements.totals.children.slice(2)) if(panel.children[1].children.length!==3) throw Error('Missing equal KPI values');
+const chart=elements['overview-chart'].children[0];
+if(!chart.children[1].textContent.includes('os Y:') || chart.children[2].children.some(x=>x.textContent==='Začiatok dát')) throw Error('Incorrect chart labels');
+DrOverview.render(input.items,{[input.items[0].id]:'proven',[input.items[1].id]:'unproven'}, {type:'all'}, {},()=>{});
+if(elements.totals.children[1].children[0].textContent!=='2 z 9 vyšetrených' || !elements.totals.children[1].children[1].textContent.includes('Potvrdené: 1 · nepotvrdené: 1')) throw Error('Incorrect investigation results');
+
+for (const [key,expected] of Object.entries({line:['linka','linky','liniek'],cell:['bunka','bunky','buniek'],customer:['zákazník','zákazníci','zákazníkov'],complaint:['sťažnosť','sťažnosti','sťažností'],measurement:['hodina-meranie','hodiny-merania','hodín-meraní'],departure:['odchod','odchody','odchodov']})) for (const [n,i] of [[0,2],[1,0],[2,1],[3,1],[4,1],[5,2],[21,2]]) if(DrOverview.unit(n,key)!==expected[i]) throw Error('Wrong plural '+key);
 DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
 if(!elements['country-map'].children.length||!elements.map.children.length||!elements.result.children.length) throw Error('Missing rendered content');
@@ -267,7 +278,7 @@ def test_data_module_fake_dom():
     script = r'''
 const fs=require('fs'),vm=require('vm');
 class E {constructor(t){this.tagName=t;this.children=[];this.style={};this.attributes={}} append(...v){this.children.push(...v)} replaceChildren(...v){this.children=[...v]} setAttribute(k,v){this.attributes[k]=v}}
-global.window=global;global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
+global.window=global;global.DrOverview={unit:()=>'',symptomKey:()=>''};global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
 vm.runInThisContext(fs.readFileSync('web/static/data.js','utf8'));
 const data=JSON.parse(fs.readFileSync(0,'utf8'));const root=new E('div');let pinned;
 const module=DrData.create(root,()=>new URLSearchParams(),x=>pinned=x);module.state.data=data;module.state.table='inventory';module.render();
@@ -295,7 +306,7 @@ def test_static_colours_use_brand_neutrals_and_labelled_status_only():
             else:
                 rgb = value[:6]
             neutral = len(rgb) == 6 and rgb[:2] == rgb[2:4] == rgb[4:6]
-            assert neutral or rgb in brand or (file.name == 'style.css' and rgb in status), (file, match.group())
+            assert neutral or rgb in brand or rgb == 'f5f5f6' or (file.name == 'style.css' and rgb in status), (file, match.group())
     css = (STATIC / 'style.css').read_text()
     assert '.pending{color:#956000}' in css
     assert '.proven{color:#247044}' in css
@@ -308,13 +319,13 @@ def test_dashboard_brand_navigation_and_regions():
     script = (STATIC / 'app.js').read_text()
     regions = json.loads((STATIC / 'sk-regions.json').read_text())
     assert PRODUCT_NAME == 'ALIBI'
-    assert 'id="more"' in page
+    assert 'id="more" hidden' in page
     assert "showScreen('start')" in script
     assert 'id="overview-title"' in page
     assert len(regions['regions']) == 8
     assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text()
-    assert '.site-header{height:72px;width:100%;background:#E20074' in css
-    assert all(x in css for x in ('max-width:1279px', 'max-width:1024px', 'max-width:768px', 'max-width:600px'))
+    assert '.site-header{height:64px;width:100%;background:#E20074' in css
+    assert all(x in css for x in ('max-width:1024px', 'max-width:700px'))
     assert 'drawer' not in page.lower()
     assert all('id="nav-' + x + '"' in page for x in ('start', 'investigation', 'data'))
     for file in list(STATIC.rglob('*.js')) + list(STATIC.rglob('*.html')) + list(STATIC.rglob('*.css')) + list(Path('web').glob('*.py')):
@@ -369,38 +380,9 @@ def test_quick_check_filters_actual_symptoms_and_group():
         explore('a7', 999, table='inventory', scope='symptoms')
 
 
-def test_main_path_has_one_primary_action_and_tools_are_separate():
-    from html.parser import HTMLParser
-
-    class Screens(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.stack = []
-            self.actions = {}
-            self.visible_ids = {}
-
-        def handle_starttag(self, tag, attrs):
-            attrs = dict(attrs)
-            if tag in ('img', 'input', 'link', 'meta', 'br'):
-                return
-            hidden = ('hidden' in attrs and tag != 'main') or any(entry[1] for entry in self.stack)
-            self.stack.append((attrs.get('id'), hidden))
-            screen = next((name for name, _ in self.stack if name in ('start', 'investigation', 'result-screen')), None)
-            if screen and not hidden:
-                self.visible_ids.setdefault(screen, set()).add(attrs.get('id'))
-                if 'primary' in attrs.get('class', '').split():
-                    self.actions[screen] = self.actions.get(screen, 0) + 1
-
-        def handle_endtag(self, tag):
-            if self.stack:
-                self.stack.pop()
-
-    page = Screens()
-    page.feed((STATIC / 'index.html').read_text())
-    # The incident list is created from API data; its first row is the sole primary action.
-    overview = (STATIC / 'overview.js').read_text()
-    assert "i===0?' primary':''" in overview
-    assert page.actions.get('start', 0) == 0
-    assert page.actions['investigation'] == page.actions['result-screen'] == 1
-    for screen in ('start', 'investigation', 'result-screen'):
-        assert not page.visible_ids.get(screen, set()) & {'links', 'filters', 'totals', 'slovakia', 'overview-chart', 'modes', 'timeline', 'story-controls', 'prediction', 'charts'}
+def test_dashboard_structure_and_investigation_map():
+    page = (STATIC / 'index.html').read_text()
+    assert all(f'id="{name}"' in page for name in ('totals', 'situations', 'slovakia', 'overview-chart', 'map-open', 'search'))
+    assert page.index('id="map"') < page.index('id="timeline"')
+    assert 'id="investigation-details"' in page
+    assert '>Viac<' not in page

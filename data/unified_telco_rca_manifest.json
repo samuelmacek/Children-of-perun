@@ -1,0 +1,121 @@
+{
+  "schema_version": "2.0",
+  "generated_at": "2026-11-28T15:05:19.268725+00:00",
+  "dataset_file": "unified_telco_rca.jsonl",
+  "sha256": "11368fd47b718472b4f0a0bfec31a3c7ba836ded0cc9d16428a82edd789592b3",
+  "total_records": 1059,
+  "file_size_bytes": 3967052,
+  "counts_by_domain": {
+    "huawei": 211,
+    "optical": 354,
+    "telecomts": 494
+  },
+  "counts_by_fault_category": {
+    "alarm_storm": 211,
+    "normal_congestion": 309,
+    "normal_operation": 177,
+    "optical_hard_failure": 131,
+    "optical_soft_failure": 46,
+    "rf_jamming": 185
+  },
+  "counts_by_split": {
+    "test": 157,
+    "train": 742,
+    "val": 160
+  },
+  "domain_split_matrix": {
+    "huawei": {
+      "alarm_storm": {
+        "test": 31,
+        "train": 148,
+        "val": 32
+      }
+    },
+    "optical": {
+      "normal_operation": {
+        "test": 26,
+        "train": 124,
+        "val": 27
+      },
+      "optical_hard_failure": {
+        "test": 19,
+        "train": 92,
+        "val": 20
+      },
+      "optical_soft_failure": {
+        "test": 7,
+        "train": 32,
+        "val": 7
+      }
+    },
+    "telecomts": {
+      "normal_congestion": {
+        "test": 47,
+        "train": 216,
+        "val": 46
+      },
+      "rf_jamming": {
+        "test": 27,
+        "train": 130,
+        "val": 28
+      }
+    }
+  },
+  "fault_vs_normal": {
+    "fault": 573,
+    "normal": 486
+  },
+  "hidden_vs_obvious_faults": {
+    "hidden": 573,
+    "obvious": 0
+  },
+  "observable_fields": [
+    "incident_id",
+    "source_dataset",
+    "domain",
+    "subdomain",
+    "network_or_segment",
+    "timestamp_start",
+    "timestamp_end",
+    "duration_sec",
+    "time_unit",
+    "symptom_summary",
+    "affected_entities",
+    "kpi_summary",
+    "evidence",
+    "split"
+  ],
+  "label_fields": [
+    "ground_truth",
+    "provenance"
+  ],
+  "licenses": [
+    "MIT",
+    "Public Research (InRete Lab / Sant'Anna)"
+  ],
+  "provenance": {
+    "source_files": [
+      "external/huawei/csl_espk/dataset_1/rca_prior.csv",
+      "external/huawei/csl_espk/dataset_2/rca_prior.csv",
+      "external/huawei/csl_espk/dataset_3/rca_prior.csv",
+      "external/huawei/csl_espk/dataset_5/rca_prior.csv",
+      "external/huawei/csl_espk/dataset_6/rca_prior.csv",
+      "external/optical_failure/HardFailure_dataset.csv",
+      "external/optical_failure/SoftFailure_dataset.csv",
+      "external/telecomts/anomalous/jammer/File/processed/chunked.jsonl",
+      "external/telecomts/anomalous/jammer/YouTube/processed/chunked.jsonl",
+      "external/telecomts/normal/stationary/Zone_A/congestion/File/processed/chunked.jsonl"
+    ]
+  },
+  "excluded_sources": [
+    {
+      "source": "dataset_4",
+      "reason": "no rca_prior.csv (unlabelled)"
+    },
+    {
+      "source": "huawei/alarm/*.tar.gz",
+      "reason": "archive not processed"
+    }
+  ],
+  "generated_by": "scripts/build_unified_dataset.py (designed & audited with PERUN gpt-oss-120b, pure stdlib)"
+}

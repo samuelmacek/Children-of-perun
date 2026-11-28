@@ -175,7 +175,9 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
     for rj in rep["rejected"][:3]:
         L.append(f"   {rj['name']} (peak {rj['peak']:.0%} -> {rj['posterior']:.1%})")
         for k in rj["killers"][:2]:
-            L.append(f"      expected {k['expected']} for \"{k['question']}\", got {k['answer']}: {k['evidence']}")
+            L.append(
+                f"      expected {k['expected']} for \"{k['question']}\", got {k['answer']}: {k['evidence']}"
+            )
     L.append(f"ACTION: {rep['action']}" if diagnosed else "ACTION: investigate the suspected causes and collect additional evidence.")
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
