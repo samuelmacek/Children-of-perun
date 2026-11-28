@@ -7,7 +7,7 @@ import mimetypes
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from web.api import investigate, markdown
+from web.api import investigate_situation, situation_list, markdown
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 
@@ -22,9 +22,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             url = urlsplit(self.path)
-            if url.path in ('/api/investigate', '/api/report'):
+            if url.path == '/api/situations':
+                body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path in ('/api/investigate', '/api/report'):
                 q = parse_qs(url.query)
-                data = investigate(q.get('case', ['hero_dsl'])[0], q.get('step', ['0'])[0], q.get('disabled', []), q.get('variant', ['hidden'])[0], q.get('seed', ['0'])[0], q.get('situation', ['all'])[0])
+                data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q else None)
                 if url.path == '/api/report':
                     body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
                 else:
@@ -39,5 +41,5 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400, 'Invalid request')
 
 if __name__ == '__main__':
-    print('Dr. House: http://127.0.0.1:8600', flush=True)
-    HTTPServer(('127.0.0.1', 8600), Handler).serve_forever()
+    print('Dr. House: http://127.0.0.1:8601', flush=True)
+    HTTPServer(('127.0.0.1', 8601), Handler).serve_forever()

@@ -83,3 +83,27 @@ def test_source_restoration_changes_result(case, source):
     assert restored['report']['status'] == 'DIAGNOSED'
     assert missing['report']['missing_data']
 
+
+
+def test_slovakia_situations_are_safe_and_reproducible():
+    from web.api import situation_list, investigate_situation
+    situations = situation_list()
+    assert len(situations) == 9
+    assert len({s['id'] for s in situations}) == len(situations)
+    for item in situations:
+        data = investigate_situation(item['id'], 999)
+        assert item['city'] in data['title']
+        assert 'truth' not in json.dumps(data).lower()
+        assert 'variant' not in json.dumps(data).lower()
+    with pytest.raises(ValueError):
+        investigate_situation('invalid')
+
+
+def test_preset_source_can_be_restored():
+    from web.api import investigate_situation
+    initial = investigate_situation('g6', 999)
+    restored = investigate_situation('g6', 999, [])
+    assert not next(s for s in initial['sources'] if s['id'] == 'city')['enabled']
+    assert next(s for s in restored['sources'] if s['id'] == 'city')['enabled']
+    assert not any(e['source'] == 'Kalendár mestských prác' for e in initial['events'])
+    assert any(e['source'] == 'Kalendár mestských prác' for e in restored['events'])

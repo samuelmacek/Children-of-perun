@@ -11,6 +11,33 @@ from drhouse.data.generator import GENERATORS, make
 from web import sk
 
 
+# Map positions and scenario settings describe synthetic demonstrations.
+SITUATIONS = {
+    'a7': ('Bratislava', 'Večerné výpadky internetu', 'hero_dsl', 'all', 1, 120, 230),
+    'b4': ('Trnava', 'Večerné výpadky internetu', 'hero_dsl', 'obvious', 2, 200, 188),
+    'c9': ('Žilina', 'Zhoršenie mobilnej siete', 'cell_gps', 'all', 3, 345, 100),
+    'd2': ('Banská Bystrica', 'Zhoršenie mobilnej siete', 'cell_gps', 'obvious', 4, 418, 200),
+    'e8': ('Nitra', 'Odchod zákazníkov', 'churn_sms', 'all', 5, 260, 258),
+    'f3': ('Košice', 'Odchod zákazníkov', 'churn_sms', 'obvious', 6, 700, 230),
+    'g6': ('Prešov', 'Večerné výpadky internetu', 'hero_dsl', 'all', 7, 690, 155),
+    'h1': ('Trenčín', 'Zhoršenie mobilnej siete', 'cell_gps', 'noisy', 8, 250, 115),
+    'j5': ('Poprad', 'Odchod zákazníkov', 'churn_sms', 'unknown', 9, 520, 140),
+}
+
+def situation_list():
+    return [{'id': k, 'city': v[0], 'symptom': v[1], 'x': v[5], 'y': v[6]} for k, v in SITUATIONS.items()]
+
+def investigate_situation(identifier, step=0, disabled=None):
+    if identifier not in SITUATIONS:
+        raise ValueError('Unknown situation')
+    city, symptom, case, scenario, seed, _, _ = SITUATIONS[identifier]
+    if disabled is None:
+        disabled = ('city',) if identifier == 'g6' else ()
+    result = investigate(case, step, disabled, seed=seed, situation=scenario)
+    result['title'] = city + ' · ' + symptom
+    return result
+
+
 @lru_cache(maxsize=12)
 def dataset(case, variant, seed, noise=0.3):
     return make(case, mode=variant, seed=seed, noise=noise)
@@ -108,9 +135,9 @@ def markdown(data):
     r = data['report']
     lines = ['# Vyšetrovanie Dr. House', '', data['title'], '']
     lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
-    lines += ['## Dôkazy'] + ['- ' + x for x in data['suspects'][0]['fits']] + ['', '## Stav'] + ['- ' + x for x in r['status_reasons']]
+    lines += ['## Dôkazy'] + ['- ' + x for x in data['suspects'][0]['fits']] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
     if r['status'] == 'DIAGNOSED':
         lines += ['', '## Odporúčaný postup', data['action']]
     else:
-        lines += ['', '## Dáta na doplnenie'] + (['- ' + x['title'] + ': ' + x['why'] for x in r['missing_data']] or ['- Preverte neoverené pozorovania a dôvody stavu.'])
+        lines += ['', '## Dáta na doplnenie'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else (['- ' + x['title'] + ': ' + x['why'] for x in r['missing_data']] or ['- Preverte neoverené pozorovania a dôvody stavu.']))
     return '\n'.join(lines) + '\n'
