@@ -1,5 +1,5 @@
 """Local-only HTTP server for the workbench."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 import html
@@ -12,6 +12,7 @@ from web.api import abduce_situation, investigate_situation, situation_list, mar
 from web.data import explore
 from web.branding import PRODUCT_NAME
 from web import ticketing_api
+from web import places
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 # Fixed types: on Windows the registry can map .js to text/plain, which "nosniff" would block.
@@ -44,6 +45,11 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if ticketing_api.is_ticketing_path(url.path):
                 ticketing_api.handle_request(self)
+                return
+            if url.path == '/api/places' or url.path.startswith('/api/places/'):
+                status, result = places.api(url.path, parse_qs(url.query))
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
                 return
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
@@ -98,4 +104,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     print(f'{PRODUCT_NAME}: http://127.0.0.1:8601', flush=True)
-    HTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
+    # Threads: a slow map download must not block the rest of the app.
+    ThreadingHTTPServer(('127.0.0.1', 8601), Handler).serve_forever()

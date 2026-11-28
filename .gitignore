@@ -10,3 +10,4 @@ data/out/
 data/external/
 web/static/logo.png
 !web/static/*.html
+data/places_cache/
