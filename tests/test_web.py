@@ -234,3 +234,35 @@ DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if
 '''
     result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_static_colours_use_brand_neutrals_and_labelled_status_only():
+    import re
+    brand = {'e20074', '8f004a', 'f58abd'}
+    status = {'956000', '247044'}
+    for file in STATIC.rglob('*'):
+        if file.suffix not in {'.css', '.js', '.html', '.svg'}:
+            continue
+        text = file.read_text()
+        for match in re.finditer(r'#[0-9a-fA-F]{3,8}\b', text):
+            value = match.group()[1:].lower()
+            if len(value) in (3, 4):
+                rgb = ''.join(c * 2 for c in value[:3])
+            else:
+                rgb = value[:6]
+            neutral = len(rgb) == 6 and rgb[:2] == rgb[2:4] == rgb[4:6]
+            assert neutral or rgb in brand or (file.name == 'style.css' and rgb in status), (file, match.group())
+    css = (STATIC / 'style.css').read_text()
+    assert '.pending{color:#956000}' in css
+    assert '.proven{color:#247044}' in css
+
+
+def test_overview_uses_real_slovak_boundary_and_geographic_markers():
+    geo = json.loads((STATIC / 'sk-geo.json').read_text())
+    slovakia = next(c for c in geo['countries'] if c['code'] == 'SVK')
+    assert sum(map(len, slovakia['rings'])) >= 200
+    script = (STATIC / 'overview.js').read_text()
+    assert "fetch('/sk-geo.json')" in script
+    assert "c.code==='SVK'" in script
+    assert 'Math.cos(48.75*Math.PI/180)' in script
+    assert all(name in script for name in ('Dunaj', 'Váh', 'Hron', 'Hornád'))
