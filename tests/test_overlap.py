@@ -50,6 +50,12 @@ def test_status_claim_and_abstention(monkeypatch):
     assert result['status'] == 'MULTIPLE'
     assert len(result['second_cause']['leader_evidence']) == 2
     inv.measured['b2'].sources = ['z']
+    # a valid single diagnosis is kept; the dependent second cause is only reported
+    result = status.investigation_status(eng, inv)
+    assert result['status'] == 'DIAGNOSED'
+    assert 'second_cause' in result
+    assert 'Possible second cause' in result['status_reasons'][-1]
+    monkeypatch.setattr(status, '_single_status', lambda *args: {'status': 'UNDETERMINED', 'status_reasons': ['narrow'], 'missing_data': []})
     result = status.investigation_status(eng, inv)
     assert result['status'] == 'UNDETERMINED'
     assert 'Possible second cause' in result['status_reasons'][-1]

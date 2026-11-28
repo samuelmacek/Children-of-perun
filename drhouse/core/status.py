@@ -306,6 +306,10 @@ def investigation_status(eng, inv) -> dict[str, Any]:
     if independent and not result["missing_data"] and (result["status"] == "DIAGNOSED" or not blocking):
         result["status"] = "MULTIPLE"
         result["status_reasons"] = ["Two hypotheses have distinct, independently sourced positive evidence; the pair is suspected, not confirmed."]
+    elif result["status"] == "DIAGNOSED":
+        # The single-cause diagnosis passed every guard on its own; weak residual
+        # evidence for a second cause is reported, but it does not revoke the claim.
+        result["status_reasons"].append("Possible second cause noted; evidence is insufficient to claim it.")
     else:
         result["status"] = "UNDETERMINED"
         if not blocking or result["status_reasons"] == []:
