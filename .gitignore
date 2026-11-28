@@ -6,3 +6,4 @@ perun.env
 data/benchmark.log
 data/out/
 *.html
+data/external/

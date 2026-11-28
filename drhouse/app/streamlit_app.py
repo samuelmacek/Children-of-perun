@@ -17,6 +17,7 @@ from drhouse.core.engine import Engine
 from drhouse.core.events import timeline
 from drhouse.core.report import build_report, evidence_matrix
 from drhouse.data.generator import GENERATORS, SCENARIO_TITLES, make
+from drhouse.data.rcaeval import list_cases, load_case, service_ranking
 
 st.set_page_config(page_title="Dr. House - root cause engine", page_icon="🩺", layout="wide")
 
@@ -88,24 +89,50 @@ def run_case(scenario: str, mode: str, noise: float, seed: int):
     return ds, eng, inv, rep
 
 
+@st.cache_resource(show_spinner="Collecting the case file...")
+def run_real_case(case: str):
+    ds, kb = load_case(case)
+    eng = Engine(ds, kb)
+    inv = eng.run()
+    rep = build_report(eng, inv)
+    return ds, eng, inv, rep
+
+
+def real_case_label(case: str) -> str:
+    system, service, fault, repetition = case.split("_", 3)
+    name = {"ob": "Online Boutique", "ss": "Sock Shop", "tt": "Train Ticket"}.get(system[-2:], system)
+    return f"{name} ({system.upper()}) · {service} · {fault} · Run {repetition}"
+
+
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
     st.title("🩺 Dr. House")
     st.caption("Finds the hidden root cause when the first explanation looks obvious.")
-    scenario = st.selectbox("Case", list(GENERATORS), format_func=lambda s: SCENARIO_TITLES.get(s, s))
-    mode = st.radio("Ground truth (for demo)", ["hidden", "obvious"], horizontal=True,
-                    help="hidden = the real cause is non-obvious; obvious = control case where the first impression is right.")
-    noise = st.slider("Noise level", 0.0, 1.0, 0.3, 0.1, help="Unrelated tickets, missing data, duplicates, red-herring alarms.")
-    seed = st.number_input("Seed", 0, 999, 1)
-    show_truth = st.toggle("Reveal ground truth", value=False)
+    data_mode = st.radio("Data", ["Synthetic telco scenarios", "Real incidents (RCAEval)"])
+    real = data_mode == "Real incidents (RCAEval)"
+    if real:
+        cases = list_cases()
+        if not cases:
+            st.info("Run `python scripts/download_rcaeval.py` to download RCAEval cases.")
+            st.stop()
+        case = st.selectbox("Case", cases, format_func=real_case_label)
+        key = f"round::rcaeval:{case}"
+    else:
+        scenario = st.selectbox("Case", list(GENERATORS), format_func=lambda s: SCENARIO_TITLES.get(s, s))
+        mode = st.radio("Ground truth (for demo)", ["hidden", "obvious"], horizontal=True,
+                        help="hidden = the real cause is non-obvious; obvious = control case where the first impression is right.")
+        noise = st.slider("Noise level", 0.0, 1.0, 0.3, 0.1, help="Unrelated tickets, missing data, duplicates, red-herring alarms.")
+        seed = st.number_input("Seed", 0, 999, 1)
+        key = f"round::{scenario}:{mode}:{noise}:{seed}"
+    show_truth = st.toggle("Reveal ground truth", key=f"{key}:truth")
 
-ds, eng, inv, rep = run_case(scenario, mode, float(noise), int(seed))
+ds, eng, inv, rep = run_real_case(case) if real else run_case(scenario, mode, float(noise), int(seed))
 last_round = len(inv.rounds) - 1
-key = f"round::{scenario}:{mode}:{noise}:{seed}"
 reveal_key = f"{key}:revealed"
 r_idx = min(st.session_state.get(key, 0), last_round)
 revealed = r_idx == last_round or st.session_state.get(reveal_key, False)
 rnd = inv.rounds[r_idx]
+service_ranks = service_ranking(rnd.posterior, eng.hyps)[:5] if real else []
 
 
 def go_to_round(index: int, open_verdict: bool = False) -> None:
@@ -116,7 +143,7 @@ def go_to_round(index: int, open_verdict: bool = False) -> None:
         st.session_state[TAB_KEY] = VERDICT_TAB
 
 
-st.title(ds.meta.get("title", scenario))
+st.title(ds.meta.get("title", ds.scenario))
 st.write(ds.meta.get("symptom_summary", ""))
 first_card, verdict_card = st.columns(2, vertical_alignment="top" if revealed else "center")
 with first_card:
@@ -136,6 +163,13 @@ with verdict_card:
         )
     else:
         st.button("Jump to verdict", on_click=go_to_round, args=(last_round, True))
+
+if service_ranks:
+    st.caption("Service ranking")
+    for col, (service, probability) in zip(st.columns(len(service_ranks)), service_ranks):
+        col.progress(probability, text=f"{service} · {probability:.1%}")
+if real and show_truth:
+    st.info(ds.truth["explanation"])
 
 tab_inv, tab_verdict, tab_data, tab_bench = st.tabs(
     [INVESTIGATION_TAB, VERDICT_TAB, "📚 Data & noise", "📊 Benchmark"],
@@ -268,7 +302,7 @@ def render_verdict() -> None:
         st.markdown(f'<ol class="evidence-steps" role="list">{steps}</ol>', unsafe_allow_html=True)
     st.markdown(f"**Mechanism:** {rep['mechanism']}")
     st.markdown(f"**Recommended action:** {rep['action']}")
-    if show_truth and ds.truth:
+    if not real and show_truth and ds.truth:
         ok = ds.truth["cause"] == rep["verdict"]
         (st.success if ok else st.error)(f"Ground truth: **{eng.hyps[ds.truth['cause']]['name']}** - {'correct' if ok else 'wrong'}. "
                                          f"{ds.truth.get('explanation', '')}")
@@ -286,7 +320,12 @@ def render_verdict() -> None:
 
     st.subheader("Evidence matrix")
     hypotheses = list(eng.hyps)
-    mx = pd.DataFrame(evidence_matrix(eng, inv), columns=["question", "answer", *hypotheses])
+    rows = evidence_matrix(eng, inv)
+    if real:
+        posterior = inv.final.posterior
+        hypotheses = sorted(posterior, key=posterior.get, reverse=True)[:8]
+        rows = [row for row in rows if row["answer"] in {"YES", "NO"}]
+    mx = pd.DataFrame(rows, columns=["question", "answer", *hypotheses])
     cell_styles = {
         "✅": "background-color: #214d3a; color: #d2f8e3",
         "❌": "background-color: #562c35; color: #ffd7d7",
@@ -295,7 +334,7 @@ def render_verdict() -> None:
     styled = mx.style.map(lambda value: cell_styles.get(value, ""), subset=hypotheses)
     st.dataframe(styled, width="stretch", hide_index=True,
                  column_config={h: eng.hyps[h]["name"] for h in hypotheses})
-    st.caption("✅ Supports, ❌ Contradicts, · Neutral, ∅ Untested")
+    st.caption("✅ Supports, ❌ Contradicts, · Neutral" + ("" if real else ", ∅ Untested"))
 
 
 with tab_verdict:
@@ -317,9 +356,9 @@ with tab_data:
     st.markdown(f"- {len(eng.ctx.windows)} complaint windows derived from symptoms; "
                 f"{len(eng.ctx.affected)} affected entities after filtering one-off noise; onset {eng.ctx.onset}.")
 
-    st.subheader("Unified timeline")
     tl = timeline(ds)
     if not tl.empty:
+        st.subheader("Unified timeline")
         figt = go.Figure(go.Scatter(x=tl["time"], y=tl["source"] + " / " + tl["kind"], mode="markers",
                                     text=tl["entity"] + " " + tl["detail"], hoverinfo="x+text", marker=dict(size=7, opacity=0.6)))
         if eng.ctx.onset is not None:
@@ -328,9 +367,9 @@ with tab_data:
         st.plotly_chart(figt, width="stretch")
 
     signal = ds.meta.get("signal_plot")
-    if signal:
+    df = ds.tables.get(signal["table"]) if signal else None
+    if df is not None and not df.empty:
         st.subheader(signal["title"])
-        df = ds.tables[signal["table"]]
         key_col, val, tcol = signal["entity"], signal["value"], signal["time"]
         aff = df[df[key_col].astype(str).isin(eng.ctx.affected)].groupby(tcol)[val].mean()
         ctrl = df[~df[key_col].astype(str).isin(eng.ctx.affected)].groupby(tcol)[val].mean()
@@ -351,6 +390,37 @@ with tab_data:
         st.plotly_chart(figo, width="stretch")
         st.caption(onset_obs.result.evidence)
 
+    if real:
+        apm = ds.tables.get("apm")
+        plots = []
+        if apm is not None:
+            frontend = next((col for col in sorted(apm.columns) if col.startswith("frontend")
+                             and "external" not in col and col.endswith("_latency-90")), None)
+            if frontend:
+                plots.append(("Frontend p90 latency", apm, frontend))
+        if service_ranks:
+            candidate = service_ranks[0][0]
+            metrics = []
+            for obs_id, measured in inv.measured.items():
+                obs = eng.obs_defs[obs_id]
+                if not obs_id.startswith(f"{candidate}|") or obs["primitive"] != "metric_shift":
+                    continue
+                z = measured.result.details.get("z")
+                if pd.notna(z):
+                    metrics.append((abs(z), obs["params"]))
+            if metrics:
+                _, top = max(metrics, key=lambda metric: metric[0])
+                plots.append((f"{candidate} top metric", ds.tables.get(top["table"]), top["col"]))
+        for title, frame, column in plots:
+            if frame is None or frame.empty or not {"time", column} <= set(frame.columns):
+                continue
+            st.subheader(title)
+            fig = go.Figure(go.Scatter(x=frame["time"], y=frame[column], mode="lines", name=column))
+            if eng.ctx.onset is not None:
+                fig.add_vline(x=eng.ctx.onset, line_dash="dash", line_color=OBVIOUS_COLOR)
+            fig.update_layout(height=300, yaxis_title=column, margin=dict(l=10, r=10, t=10, b=10))
+            st.plotly_chart(fig, width="stretch")
+
     with st.expander("Raw tables"):
         t = st.selectbox("Table", list(ds.tables))
         st.dataframe(ds.tables[t].head(500), width="stretch")
@@ -369,3 +439,18 @@ with tab_bench:
         st.bar_chart(tot.rename(lambda c: c.replace("ok_", "")))
     else:
         st.info("Run `python -m drhouse.eval.benchmark` to produce data/benchmark.csv")
+
+    rcaeval_file = ROOT / "data" / "rcaeval_results.csv"
+    if rcaeval_file.exists():
+        st.subheader("Real incidents (RCAEval)")
+        results = pd.read_csv(rcaeval_file)
+        columns = ["ac1", "ac3", "fault1", "first_ac1", "maxz_ac1"]
+        scores = results.groupby("system")[columns].mean()
+        scores.loc["Overall"] = results[columns].mean()
+        st.dataframe(scores.reset_index().style.format({col: "{:.1%}" for col in columns}),
+                     hide_index=True, width="stretch",
+                     column_config={"ac1": "AC@1", "ac3": "AC@3", "fault1": "Fault@1"})
+        st.caption("AC@1 is the share of cases with the root-cause service ranked first, AC@3 counts "
+                   "top-three placements, Fault@1 requires the exact service and fault ranked first, "
+                   "`first_ac1` uses only the first-impression APM data, and `maxz_ac1` uses the "
+                   "largest single anomaly heuristic.")

@@ -38,5 +38,19 @@ py -3.12 -m venv .venv
 ```
 LLM: put `perun.env` (with `PERUN_BASE_URL`, `PERUN_API_KEY`, optional `PERUN_MODEL`) in the project root. It is listed in `.gitignore`.
 
+## Real data: RCAEval
+
+With the project’s virtual environment activated, download the RCAEval microservice failure cases and run the benchmark from the project root.
+
+```powershell
+python -m pip install huggingface_hub pyarrow
+python scripts/download_rcaeval.py
+python -m drhouse.eval.rcaeval_bench
+```
+
+Select **Real incidents (RCAEval)** in the Streamlit sidebar to investigate a case. The **Benchmark** tab shows the results from `data/rcaeval_results.csv`.
+
+RCAEval is distributed under the MIT licence. Cite Pham et al., *RCAEval: A Benchmark for Root Cause Analysis of Microservice Systems with Telemetry Data*, arXiv:2412.17015. [Dataset](https://huggingface.co/datasets/phamquiluan/RCAEval), [paper](https://arxiv.org/abs/2412.17015)
+
 ## Adding a new domain
 Write a new case in the KB YAML (symptom, observations built from existing primitives, hypotheses with `expects`) and supply the data as CSVs plus `meta.json` (see `core/loaders.py`). The engine itself does not change.

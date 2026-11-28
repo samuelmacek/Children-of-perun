@@ -55,6 +55,12 @@ def _parse_td(s: str) -> pd.Timedelta:
 
 def build_context(ds: Dataset, case: dict) -> Context:
     spec = case["symptom"]
+    if spec.get("alert_from_meta"):
+        # monitoring-style case: an alert fired at a known time (e.g. RCAEval inject time)
+        onset = pd.Timestamp(ds.meta["alert_time"])
+        end = pd.Timestamp(ds.meta["end_time"])
+        return Context(ds, [(onset, end)], pd.DataFrame({"time": [onset], "_in_window": [True]}), "service", [], onset,
+                       None, None, "time")
     df = ds.tables[spec["table"]].copy()
     for col, allowed in (spec.get("filter") or {}).items():
         df = df[df[col].isin(allowed if isinstance(allowed, list) else [allowed])]
@@ -323,7 +329,86 @@ def symptom_value_share(ctx: Context, col: str, regex: str, threshold: float = 0
     return ObsResult(share >= threshold, _margin_conf(share, threshold, len(s), scale=0.5), ev, {"share": share})
 
 
+def _robust_shift(pre: np.ndarray, post: np.ndarray) -> tuple[float, float, float]:
+    """Robust z-score of the post-alert level vs. the normal period (median / IQR, BARO-style)."""
+    pre, post = pre[~np.isnan(pre)], post[~np.isnan(post)]
+    if len(pre) < 10 or len(post) < 10:
+        return float("nan"), float("nan"), float("nan")
+    med_pre = float(np.median(pre))
+    q75, q25 = np.percentile(pre, [75, 25])
+    scale = max(float(q75 - q25) / 1.349, float(np.std(pre)) * 0.5, abs(med_pre) * 0.02, 1e-6)
+    level_post = float(np.percentile(post, 75))
+    return (level_post - med_pre) / scale, med_pre, level_post
+
+
+def metric_shift(ctx: Context, table: str, col: str, time: str = "time", z: float = 4.0, direction: str = "up") -> ObsResult:
+    """Did this metric shift significantly after the alert, compared with the normal period?"""
+    df = ctx.ds.tables.get(table)
+    if df is None or col not in df.columns or ctx.onset is None:
+        return ObsResult(None, 0.5, f"Metric {col} not available.")
+    t = df[time]
+    pre = df.loc[t < ctx.onset, col].to_numpy(dtype=float)
+    post = df.loc[t >= ctx.onset, col].to_numpy(dtype=float)
+    zz, a, b = _robust_shift(pre, post)
+    if np.isnan(zz):
+        return ObsResult(None, 0.5, f"Too few samples for {col}.")
+    val = zz > z if direction == "up" else abs(zz) > z
+    conf = round(min(0.97, 0.55 + 0.42 * min(1.0, abs(abs(zz) - z) / (2 * z))), 3)
+    ev = f"{col}: {a:.3g} → {b:.3g} after alert (robust z = {zz:+.1f}, threshold {z})."
+    return ObsResult(bool(val), conf, ev, {"z": zz})
+
+
+def dominant_metric(ctx: Context, table: str, service: str, kind: str, kinds: list[str], time: str = "time") -> ObsResult:
+    """Is `kind` the strongest anomaly among this service's resource metrics? (separates fault types)"""
+    df = ctx.ds.tables.get(table)
+    if df is None or ctx.onset is None or f"{service}_{kind}" not in df.columns:
+        return ObsResult(None, 0.5, f"{service} {kind} not available.")
+    pre_m, post_m = df[time] < ctx.onset, df[time] >= ctx.onset
+    zs = {}
+    for k in kinds:
+        c = f"{service}_{k}"
+        if c in df.columns:
+            z, _, _ = _robust_shift(df.loc[pre_m, c].to_numpy(float), df.loc[post_m, c].to_numpy(float))
+            if not np.isnan(z):
+                zs[k] = z
+    if kind not in zs or max(zs.values()) < 4:
+        return ObsResult(None, 0.5, f"No clear resource anomaly on {service}.")
+    lz = {k: np.log10(max(v, 1.0)) for k, v in zs.items()}
+    best = max(lz, key=lz.get)
+    gap = lz[best] - sorted(lz.values())[-2] if len(lz) > 1 else 1.0
+    val = best == kind
+    conf = round(min(0.9, 0.55 + 0.35 * min(1.0, gap / 0.7)), 3)
+    ev = f"{service}: strongest resource anomaly is {best} (" + ", ".join(f"{k} z={v:.0f}" for k, v in sorted(zs.items(), key=lambda x: -x[1])) + ")."
+    return ObsResult(val, conf, ev, {"zs": zs})
+
+
+def log_error_shift(ctx: Context, table: str, service: str, time: str = "time", entity: str = "container_name",
+                    text: str = "message", regex: str = r"error|exception|fail|refused|timeout|unavailable", ratio: float = 3.0) -> ObsResult:
+    """Did a service start logging errors after the alert?"""
+    df = ctx.ds.tables.get(table)
+    if df is None or ctx.onset is None:
+        return ObsResult(None, 0.5, "No logs.")
+    s = df[df[entity] == service]
+    if s.empty:
+        return ObsResult(None, 0.5, f"No logs for {service}.")
+    err = s[text].astype(str).str.contains(regex, case=False, regex=True)
+    pre_t = (s[time] < ctx.onset)
+    dur_pre = max((ctx.onset - df[time].min()).total_seconds(), 1)
+    dur_post = max((df[time].max() - ctx.onset).total_seconds(), 1)
+    r_pre = (err & pre_t).sum() / dur_pre
+    r_post = (err & ~pre_t).sum() / dur_post
+    n_post = int((err & ~pre_t).sum())
+    rr = (r_post + 1e-3) / (r_pre + 1e-3)
+    val = rr >= ratio and n_post >= 5
+    example = s[err & ~pre_t][text].head(1).tolist()
+    ev = f"{service}: error-like log lines {r_pre * 60:.1f}/min → {r_post * 60:.1f}/min (x{rr:.1f})" + (f", e.g. '{example[0][:90]}'" if example else "") + "."
+    return ObsResult(bool(val), _margin_conf(rr, ratio, n_post + 5, scale=2.0), ev, {"ratio": rr})
+
+
 PRIMITIVES: dict[str, Callable[..., ObsResult]] = {
+    "metric_shift": metric_shift,
+    "dominant_metric": dominant_metric,
+    "log_error_shift": log_error_shift,
     "time_of_day_share": time_of_day_share,
     "symptom_value_share": symptom_value_share,
     "concentration": concentration,

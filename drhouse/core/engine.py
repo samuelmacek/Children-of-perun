@@ -162,6 +162,8 @@ class Engine:
             return 0.0
         c0 = min(0.95, 0.5 + 0.4 * self.ds.sources[source].reliability) if source in self.ds.sources else 0.5
         h0 = entropy(current)
+        if len(new_obs) > 8:  # too many outcomes to enumerate -> Monte Carlo estimate
+            return self._eig_sampled(current, new_obs, c0, h0)
         exp_h = 0.0
         for outcome in itertools.product([True, False], repeat=len(new_obs)):
             # P(outcome) and posterior after outcome
@@ -178,6 +180,26 @@ class Engine:
                 continue
             exp_h += po * entropy({h: v / po for h, v in joint.items()})
         return max(0.0, h0 - exp_h)
+
+    def _eig_sampled(self, current: dict[str, float], new_obs: list[str], c0: float, h0: float, n: int = 150) -> float:
+        import numpy as np
+
+        rng = np.random.default_rng(0)
+        hs = list(current)
+        prior = np.array([current[h] for h in hs])
+        # P(obs true | h) under measurement noise, shape (H, O)
+        p = np.array([[self.expects(h, o) for o in new_obs] for h in hs])
+        pt = c0 * p + (1 - c0) * (1 - p)
+        logpt, lognt = np.log(pt), np.log(1 - pt)
+        exp_h = 0.0
+        for _ in range(n):
+            h_true = rng.choice(len(hs), p=prior / prior.sum())
+            outcome = rng.random(len(new_obs)) < pt[h_true]
+            logpost = np.log(prior + 1e-300) + np.where(outcome, logpt, lognt).sum(axis=1)
+            post = np.exp(logpost - logpost.max())
+            post /= post.sum()
+            exp_h += -(post[post > 0] * np.log2(post[post > 0])).sum()
+        return max(0.0, h0 - exp_h / n)
 
     # ---------------------------------------------------------------- main loop
     def run(self) -> Investigation:
