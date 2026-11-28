@@ -163,6 +163,13 @@ def metric_in_windows(
         # same windows, entities NOT affected = natural control group
         ctrl = full[~full.index.isin(df.index)]
         outside = ctrl.loc[in_windows(ctrl[time], ctx.windows), value]
+        # ---- NEW LOGIC: empty or all‑NaN control group ----
+        if len(outside) == 0 or outside.isna().all():
+            return ObsResult(
+                None,
+                0.5,
+                "Control group empty or contains only NaN values; cannot compute comparison.",
+            )
     else:
         outside = df.loc[~mask, value]
     if len(inside) < 5:
