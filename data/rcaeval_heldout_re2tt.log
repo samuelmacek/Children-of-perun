@@ -1,0 +1,18 @@
+
+[exited with code 0]
+system                                                          
+re2tt   0.8  0.9   0.489      0.456     0.856     0.933      0.8
+
+by fault:
+              ac1  ac3  fault1  first_ac1  maxz_ac1  maxz_ac3  llm_ac1
+truth_fault                                                          
+cpu          1.0  1.0   1.000      0.533     0.933     1.000    1.000
+delay        0.8  1.0   0.200      0.533     0.933     0.933    0.533
+disk         1.0  1.0   1.000      0.400     1.000     1.000    0.933
+loss         0.0  0.4   0.000      0.067     0.533     0.667    0.533
+mem          1.0  1.0   0.600      0.667     0.867     1.000    0.933
+socket       1.0  1.0   0.133      0.533     0.867     1.000    0.867
+
+overall (n=90): {'ac1': 0.8, 'ac3': 0.9, 'fault1': 0.489, 'first_ac1': 0.456, 'maxz_ac1': 0.856, 'maxz_ac3': 0.933, 'llm_ac1': 0.8}
+
+[exited with code 0]
