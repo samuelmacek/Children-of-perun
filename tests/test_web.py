@@ -134,3 +134,50 @@ def test_markdown_without_suspects():
     data = investigate('hero_dsl')
     data['suspects'] = []
     assert '## Dôkazy' in markdown(data)
+
+
+@pytest.mark.parametrize('translated', [True, False])
+def test_second_cause_in_api_and_markdown(monkeypatch, translated):
+    from drhouse.core.engine import Engine
+    from drhouse.core.report import build_report
+    from drhouse.data.generator.overlap import make_overlap
+    from web import api, sk
+
+    ds = make_overlap('cell_gps', seed=100)
+    eng = Engine(ds)
+    raw = build_report(eng, eng.run())['second_cause']
+    monkeypatch.setattr(api, 'dataset', lambda *args: ds)
+    obs = raw['second_evidence'][0]['obs']
+    if not translated:
+        monkeypatch.delitem(sk.NAMES, raw['id'])
+        monkeypatch.delitem(sk.QUESTIONS, obs)
+
+    data = api.investigate_situation('c9', 999)
+    second = json.loads(json.dumps(data, allow_nan=False))['report']['second_cause']
+    assert second['id'] == raw['id'] == 'gps_timing'
+    assert second['leader_evidence']
+    item = second['second_evidence'][0]
+    if translated:
+        assert second['name'] == sk.NAMES[raw['id']]
+        assert item['question'] == sk.QUESTIONS[obs]
+        assert item['evidence'] != raw['second_evidence'][0]['evidence']
+    else:
+        assert second['name'] == raw['name']
+        assert item == raw['second_evidence'][0]
+    assert f"## Možná druhá príčina: {second['name']}" in markdown(data)
+    assert item['evidence'] in markdown(data)
+
+
+@pytest.mark.parametrize('case', ['hero_dsl', 'cell_gps'])
+def test_streamlit_evidence_renders_one_map(case):
+    from streamlit.testing.v1 import AppTest
+
+    page = Path(__file__).resolve().parents[1] / 'drhouse/app/pages/investigation.py'
+    app = AppTest.from_file(page, default_timeout=15)
+    app.session_state['selected_incident'] = case
+    app.run()
+    assert not app.exception
+    app.button(key='step_2').click().run()
+    assert not app.exception
+    assert any(header.value == 'What does the evidence say?' for header in app.header)
+    assert sum(widget.label == 'Colour points by' for widget in app.selectbox) == 1

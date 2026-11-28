@@ -213,7 +213,6 @@ def investigation():
                                     if table in sliced.tables:
                                         st.write(table); st.dataframe(sliced.tables[table].head(100), hide_index=True, width='stretch')
         timeline_view(sliced, eng, inv, rnd.sources)
-        map_view(sliced,eng,rnd,cutoff)
     elif step==3:
         st.header('How have the suspects changed?')
         rank(eng,rnd.posterior)

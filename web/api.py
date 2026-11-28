@@ -86,8 +86,10 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
             marker = row[h]
             bucket = 'fits' if marker == '✅' else 'does_not_fit' if marker == '❌' else 'unknown' if marker == '∅' else None
             if bucket:
-                evidence[bucket].append(sk.evidence(row['obs'], inv.measured.get(row['obs'])))
-        suspects.append({'id': h, 'name': sk.NAMES[h], 'score': round(score * 100), **evidence})
+                obs = row['obs']
+                text = sk.evidence(obs, inv.measured.get(obs)) if obs in sk.QUESTIONS else row['evidence'] or row['question']
+                evidence[bucket].append(text)
+        suspects.append({'id': h, 'name': sk.NAMES.get(h, eng.hyps[h]['name']), 'score': round(score * 100), **evidence})
     # Only source-owned rows already consulted may leave the adapter.
     invspec = eng.case.get('inventory', {})
     invtable = invspec.get('table')
@@ -120,8 +122,19 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
                    for _, row in symptom.iterrows()]
     rep['status_reasons'] = [sk.reason(x) for x in rep['status_reasons']]
     rep['missing_data'] = [{'source': x['source'], 'title': sk.SOURCES[x['source']], 'why': sk.reason(x['why'])} for x in rep['missing_data']]
-    rep['verdict_name'] = sk.NAMES[inv.verdict]
+    rep['verdict_name'] = sk.NAMES.get(inv.verdict, rep['verdict_name'])
     rep['rejected'] = []
+    report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')}
+    if second := rep.get('second_cause'):
+        second = {**second, 'name': sk.NAMES.get(second['id'], second['name'])}
+        for key in ('leader_evidence', 'second_evidence'):
+            second[key] = [
+                {**item, 'question': sk.QUESTIONS[item['obs']],
+                 'evidence': sk.evidence(item['obs'], inv.measured[item['obs']])}
+                if item['obs'] in sk.QUESTIONS else item
+                for item in second[key]
+            ]
+        report['second_cause'] = second
     series = []
     measurement = inv.measured.get('onset_sunset')
     if measurement and set(measurement.sources) <= active:
@@ -133,7 +146,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     return {'history': history, 'sunset_series': series, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
-            'report': {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')},
+            'report': report,
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
             'daily': daily, 'records': records, 'events': events}
@@ -142,7 +155,13 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
 def markdown(data):
     r = data['report']
     lines = ['# Vyšetrovanie Dr. House', '', data['title'], '']
-    lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
+    second = r.get('second_cause')
+    if r['status'] == 'MULTIPLE':
+        lines += [f"Nepotvrdené. Podozrivé príčiny: {r['verdict_name']} a {second['name']}.", '']
+    else:
+        lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
+    if second:
+        lines += [f"## Možná druhá príčina: {second['name']}"] + ['- ' + x['evidence'] for x in second['second_evidence']] + ['']
     lines += ['## Dôkazy'] + ['- ' + x for x in (data['suspects'][0]['fits'] if data['suspects'] else [])] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
     if r['status'] == 'DIAGNOSED':
         lines += ['', '## Odporúčaný postup', data['action']]
