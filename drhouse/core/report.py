@@ -106,12 +106,26 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
     house_dict["accept"] = final_accept
     house_dict["verdict"] = final_house_verdict
 
+    # Compute confidence vs best rival ratio (score)
+    p_leader = post[win]
+    # best rival excludes the winner and the "unknown" hypothesis
+    best_rival = max(
+        (p for h, p in post.items() if h != win and h != "unknown"),
+        default=0.0,
+    )
+    confidence_vs_rival = (
+        round(p_leader / (p_leader + best_rival), 3)
+        if (p_leader + best_rival) > 0
+        else 0.0
+    )
+
     return {
         **status_dict,
         "case": inv.case.get("title"),
         "verdict": win,
         "verdict_name": wh["name"],
         "confidence": post[win],
+        "confidence_vs_rival": confidence_vs_rival,
         "mechanism": wh["mechanism"],
         "chain": wh["chain"],
         "action": wh["action"],
@@ -134,6 +148,11 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
 
 
 def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
+    """
+    Render a human‑readable report.
+
+    The field ``confidence`` is presented as a *score* (percentage) rather than a raw probability.
+    """
     L = []
     L.append(f"CASE: {rep['case']}")
     L.append(
