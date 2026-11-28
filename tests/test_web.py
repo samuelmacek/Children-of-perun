@@ -176,6 +176,14 @@ const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
 if(elements.situations.children[0].children[1].children.length!==input.items.length) throw Error('Missing incident rows');
 if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==3 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
+
+if(elements.totals.children[1].children[0].textContent!=='0 z 9 vyšetrených') throw Error('Incorrect initial investigation count');
+for(const panel of elements.totals.children.slice(2)) if(panel.children[1].children.length!==3) throw Error('Missing equal KPI values');
+const chart=elements['overview-chart'].children[0];
+if(!chart.children[1].textContent.includes('os Y:') || chart.children[2].children.some(x=>x.textContent==='Začiatok dát')) throw Error('Incorrect chart labels');
+DrOverview.render(input.items,{[input.items[0].id]:'proven',[input.items[1].id]:'unproven'}, {type:'all'}, {},()=>{});
+if(elements.totals.children[1].children[0].textContent!=='2 z 9 vyšetrených' || !elements.totals.children[1].children[1].textContent.includes('Potvrdené: 1 · nepotvrdené: 1')) throw Error('Incorrect investigation results');
+
 for (const [key,expected] of Object.entries({line:['linka','linky','liniek'],cell:['bunka','bunky','buniek'],customer:['zákazník','zákazníci','zákazníkov'],complaint:['sťažnosť','sťažnosti','sťažností'],measurement:['hodina-meranie','hodiny-merania','hodín-meraní'],departure:['odchod','odchody','odchodov']})) for (const [n,i] of [[0,2],[1,0],[2,1],[3,1],[4,1],[5,2],[21,2]]) if(DrOverview.unit(n,key)!==expected[i]) throw Error('Wrong plural '+key);
 DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
