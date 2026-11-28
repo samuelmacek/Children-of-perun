@@ -26,6 +26,12 @@ MIN_CONTRADICTION_CONFIDENCE = 0.55
 # contradiction (strong or weak) should not by itself prevent a diagnosis.
 STRONG_CONTRADICTION_LIMIT = 2
 
+# Open-set guard: winning against the other hypotheses is not enough. The leader's own
+# key predictions (expects >= KEY_PREDICTION) must mostly have come true, otherwise the
+# real cause may be missing from the knowledge base.
+KEY_PREDICTION = 0.75
+KEY_PREDICTION_MIN_SHARE = 0.6
+
 
 def _source_title(eng, source: str) -> str:
     if source in eng.ds.sources:
@@ -138,6 +144,17 @@ def investigation_status(eng, inv) -> dict[str, object]:
     if contradictions >= STRONG_CONTRADICTION_LIMIT:
         undetermined = True
         reasons.append("Multiple strongly contradictory measurements argue against the leading conclusion.")
+
+    # (f) Open-set guard (see KEY_PREDICTION above).
+    key = [m for m in measured
+           if m.result.value is not None and eng.expects(leader, m.obs_id) >= KEY_PREDICTION]
+    confirmed = sum(1 for m in key if m.result.value)
+    if not key or confirmed / len(key) < KEY_PREDICTION_MIN_SHARE:
+        undetermined = True
+        reasons.append(
+            f"Only {confirmed} of {len(key)} key predictions of the leading hypothesis came true; "
+            "the real cause may be one the knowledge base does not contain."
+        )
 
     # (c) The leader should have positive support from at least one source.
     # (Relaxed from 2 to 1 to allow full-data diagnoses with a single strong source.)

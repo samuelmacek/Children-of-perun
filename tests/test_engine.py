@@ -1,7 +1,9 @@
+import copy
+
 import pandas as pd
 import pytest
 
-from drhouse.core.engine import Engine
+from drhouse.core.engine import Engine, find_case
 from drhouse.core.primitives import in_windows
 from drhouse.core.status import investigation_status
 from drhouse.data.generator import GENERATORS, make, make_raw
@@ -72,3 +74,13 @@ def test_without_extra_sources_no_cause_is_claimed(scenario):
     eng = Engine(ds)
     status = investigation_status(eng, eng.run())
     assert status["status"] == "UNDETERMINED" and status["status_reasons"] and status["missing_data"]
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+@pytest.mark.parametrize("mode", ["hidden", "obvious"])
+def test_cause_missing_from_knowledge_base_is_not_claimed(scenario, mode):
+    ds = make(scenario, mode, noise=0.3, seed=11)
+    case = copy.deepcopy(find_case(ds.case))
+    case["hypotheses"].pop(ds.truth["cause"])
+    eng = Engine(ds, case)
+    assert investigation_status(eng, eng.run())["status"] == "UNDETERMINED"
