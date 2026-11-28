@@ -30,7 +30,7 @@ def main() -> None:
               "\n\nReturn the COMPLETE content of the requested file in ONE ```python code block. No explanations outside it.")
     out = llm.chat([{"role": "system", "content": "You are a senior Python engineer. Write correct, runnable, concise code."},
                     {"role": "user", "content": prompt}], max_tokens=12000, temperature=0.1, model_name=a.model)
-    m = re.search(r"```python\n(.*)```", out, re.S)  # greedy: generated code may itself contain ``` fences
+    m = re.search(r"```python\n(.*?)\n```[ \t]*(?:\n|$)", out, re.S)  # first block; closing fence on its own line
     if not m:
         sys.exit("No python block in PERUN answer:\n" + out[:2000])
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

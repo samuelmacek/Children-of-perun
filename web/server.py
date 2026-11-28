@@ -1,5 +1,5 @@
 """Local-only HTTP server for the workbench."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
 import html
@@ -12,6 +12,7 @@ from web.api import abduce_situation, investigate_situation, situation_list, mar
 from web.data import explore
 from web.branding import PRODUCT_NAME
 from web import ticketing_api
+from web import places
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 # Fixed types: on Windows the registry can map .js to text/plain, which "nosniff" would block.
@@ -34,6 +35,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if ticketing_api.is_ticketing_path(path):
             ticketing_api.handle_request(self)
+        elif self.command == 'POST':
+            self._external_post()
         else:
             self.send_error(501, f"Unsupported method ({self.command!r})")
 
@@ -45,7 +48,19 @@ class Handler(BaseHTTPRequestHandler):
             if ticketing_api.is_ticketing_path(url.path):
                 ticketing_api.handle_request(self)
                 return
-            if url.path == '/api/situations':
+            if url.path == '/api/places' or url.path.startswith('/api/places/'):
+                status, result = places.api(url.path, parse_qs(url.query))
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
+                return
+            if url.path == '/api/external-sources/status' or (url.path.startswith('/api/incidents/') and url.path.endswith('/external-evidence')):
+                from web import external_api
+                if url.path == '/api/external-sources/status':
+                    data = external_api.sources_status()
+                else:
+                    data = external_api.get_evidence(url.path.split('/')[3])
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path == '/api/abduce':
                 q = parse_qs(url.query, keep_blank_values=True)
@@ -96,6 +111,38 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, KeyError):
             self.send_error(400, 'Invalid request')
 
+    def _external_post(self):
+        """External Intelligence: POST /api/incidents/<id>/external-evidence/refresh (JSON body optional)."""
+        from web import external_api
+        try:
+            url = urlsplit(self.path)
+            parts = url.path.strip('/').split('/')
+            if not (len(parts) == 5 and parts[:2] == ['api', 'incidents'] and parts[3:] == ['external-evidence', 'refresh']):
+                self.send_error(404); return
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > 100_000:
+                raise ValueError('body too large')
+            raw = self.rfile.read(n) if n else b''
+            if len(raw) != n:
+                raise ValueError('incomplete body')
+            payload = json.loads(raw) if raw else {}
+            if not isinstance(payload, dict):
+                raise ValueError('body must be an object')
+            data = external_api.refresh(parts[2], payload)
+            body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        except external_api.NotFound as e:
+            self._json_error(404, str(e))
+        except (ValueError, TypeError, KeyError) as e:
+            self._json_error(400, str(e) or 'Invalid request')
+        except Exception as e:  # never drop the connection; external providers are isolated anyway
+            self._json_error(500, f'Interná chyba: {type(e).__name__}')
+
+    def _json_error(self, code, message):
+        body = json.dumps({'error': {'code': code, 'message': message}}, ensure_ascii=False).encode()
+        self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+
 if __name__ == '__main__':
     print(f'{PRODUCT_NAME}: http://127.0.0.1:8601', flush=True)
-    HTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
+    # Threads: a slow map download must not block the rest of the app.
+    ThreadingHTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
