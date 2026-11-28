@@ -1,0 +1,55 @@
+import pandas as pd
+import pytest
+
+from drhouse.core.engine import Engine
+from drhouse.core.primitives import in_windows
+from drhouse.data.generator import GENERATORS, make, make_raw
+from drhouse.core.loaders import clean
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+@pytest.mark.parametrize("mode", ["hidden", "obvious"])
+def test_engine_finds_ground_truth(scenario, mode):
+    ds = make(scenario, mode, noise=0.5, seed=7)
+    inv = Engine(ds).run()
+    assert inv.verdict == ds.truth["cause"]
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+def test_obvious_hypothesis_falls(scenario):
+    ds = make(scenario, "hidden", noise=0.3, seed=3)
+    eng = Engine(ds)
+    inv = eng.run()
+    obvious = max(eng.hyps, key=lambda h: eng.hyps[h]["prior"])
+    assert eng.hyps[obvious].get("obvious")
+    assert inv.final.posterior[obvious] < eng.hyps[obvious]["prior"] * 0.6
+
+
+def test_house_flags_base_rate_bias_in_round_zero():
+    ds = make("hero_dsl", "hidden", 0.3, 1)
+    inv = Engine(ds).run()
+    kinds = {p["kind"] for p in inv.rounds[0].critique["points"]}
+    assert "bias" in kinds and "untested" in kinds
+    assert not inv.rounds[0].critique["accept"]
+
+
+def test_utc_source_is_converted_to_local_time():
+    raw = make_raw("hero_dsl", "hidden", 0.0, 1)
+    first_raw = pd.to_datetime(raw.tables["nms_util"]["time"]).min()
+    ds = clean(raw)
+    first_clean = ds.tables["nms_util"]["time"].min()
+    assert first_clean - first_raw == pd.Timedelta(hours=2)  # CEST
+    assert any("UTC" in q for q in ds.quality)
+
+
+def test_missing_source_is_untested_not_crash():
+    ds = make("hero_dsl", "hidden", 0.3, 1)
+    ds.sources.pop("line")
+    inv = Engine(ds).run()
+    assert inv.measured.get("line_errors") is None or inv.measured["line_errors"].result.value is None
+
+
+def test_in_windows():
+    w = [(pd.Timestamp("2026-10-01 10:00"), pd.Timestamp("2026-10-01 12:00"))]
+    t = pd.Series(pd.to_datetime(["2026-10-01 09:59", "2026-10-01 10:00", "2026-10-01 11:59", "2026-10-01 12:00"]))
+    assert in_windows(t, w).tolist() == [False, True, True, False]

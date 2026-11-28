@@ -1,0 +1,324 @@
+# Telco knowledge base.
+# A *case* is a symptom class. It lists:
+#   observations - questions the engine can answer from data with a generic primitive
+#   hypotheses   - candidate causes; `expects` = P(observation is TRUE | hypothesis)
+#                  (unlisted observations are neutral = 0.5)
+# The engine core is domain-agnostic: adding a domain = adding a YAML like this.
+
+cases:
+  dsl_evening_outage:
+    title: Evening DSL outages in one neighbourhood
+    symptom:
+      source: crm
+      table: tickets
+      time: time
+      entity: line_id
+      filter: {category: [vypadok, pomaly]}
+      bin: 2h
+      min_count: 2
+      pad: 1h
+    inventory: {table: inventory, key: line_id}
+    initial_sources: [crm]
+    observations:
+      conc_street:
+        question: Are the complaining lines concentrated on one street?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: street, threshold: 0.5, min_lift: 2.0}
+      conc_card:
+        question: Are the complaining lines concentrated on one DSLAM line card?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: card, threshold: 0.5, min_lift: 2.0}
+      conc_cpe:
+        question: Do the complaining customers share one modem (CPE) model?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: cpe_model, threshold: 0.75, min_lift: 1.4}
+      util_high:
+        question: Is the DSLAM uplink saturated (>85 %) while customers complain?
+        primitive: metric_in_windows
+        sources: [nms]
+        params: {table: nms_util, time: time, value: uplink_util_pct, op: ">", threshold: 85, mode: window_share, scope: {col: dslam, attr: dslam}}
+      line_errors:
+        question: Do the affected copper lines show physical-layer errors (CRC) during complaints?
+        primitive: metric_in_windows
+        sources: [line]
+        params: {table: line_stats, time: time, value: crc_errors, op: ">", threshold: 3.0, mode: vs_control, scope: {col: line_id, attr: line_id}}
+      onset_sunset:
+        question: Does the daily start of the errors follow sunset rather than a fixed clock time?
+        primitive: onset_tracks_reference
+        sources: [line, env]
+        params: {table: line_stats, time: time, value: crc_errors, threshold: 15, ref_table: sun, ref_date: date, ref_time: sunset,
+                 after_hour: 12, scope: {col: line_id, attr: line_id}}
+      works_electrical:
+        question: Was there electrical / lighting work on the affected street just before the onset?
+        primitive: event_near_onset
+        sources: [city, crm]
+        params: {table: city_works, time: date, text: description, regex: "osvetl|LED|elektr|trafo|kábel",
+                 days_before: 14, days_after: 2, location: {col: street, attr: street}}
+      rain:
+        question: Did it rain while customers complained?
+        primitive: metric_in_windows
+        sources: [env]
+        params: {table: weather, time: time, value: rain_mm, op: ">", threshold: 0.5}
+      card_alarms:
+        question: Do DSLAM card / port alarms coincide with the complaints?
+        primitive: alarm_overlap
+        sources: [nms]
+        params: {table: nms_alarms, time: time, col: alarm, regex: "CARD|PORT|LINK", threshold: 0.3, pad_hours: 2}
+
+    hypotheses:
+      congestion:
+        name: Uplink congestion in the evening peak
+        obvious: true
+        prior: 0.45
+        mechanism: Too many users online after work saturate the DSLAM uplink, so packets queue and drop.
+        chain: [Evening usage peak, DSLAM uplink saturated, Packet loss & latency, Customers see slow / dropping internet]
+        action: Upgrade DSLAM-A uplink capacity.
+        expects: {util_high: 0.92, line_errors: 0.12, onset_sunset: 0.1, conc_street: 0.25, conc_card: 0.25, conc_cpe: 0.2,
+                  works_electrical: 0.25, rain: 0.2, card_alarms: 0.15}
+      card_fault:
+        name: Faulty DSLAM line card
+        obvious: true
+        prior: 0.2
+        mechanism: A failing line card drops sync on its ports.
+        chain: [Line card hardware degrades, Ports on that card lose sync, Customers on the card drop]
+        action: Replace the line card.
+        expects: {conc_card: 0.9, line_errors: 0.8, card_alarms: 0.7, util_high: 0.2, onset_sunset: 0.1, conc_street: 0.25,
+                  works_electrical: 0.25, rain: 0.2}
+      cpe_firmware:
+        name: Modem (CPE) firmware bug
+        prior: 0.1
+        mechanism: A firmware version crashes under load and reboots the modem.
+        chain: [Firmware bug in one CPE model, Modem reboots under evening load, Customers drop]
+        action: Roll back CPE firmware.
+        expects: {conc_cpe: 0.9, line_errors: 0.3, util_high: 0.3, onset_sunset: 0.1, conc_street: 0.25, conc_card: 0.25,
+                  works_electrical: 0.25, rain: 0.2, card_alarms: 0.1}
+      water_ingress:
+        name: Water in a cable joint
+        prior: 0.08
+        mechanism: Moisture in a street cabinet or joint degrades copper pairs after rain.
+        chain: [Rain, Water in cable joint, Copper pairs degrade, Errors on lines of that street]
+        action: Send a crew to dry and re-seal the joint.
+        expects: {rain: 0.85, line_errors: 0.9, conc_street: 0.8, onset_sunset: 0.12, util_high: 0.2, conc_card: 0.2,
+                  works_electrical: 0.3, card_alarms: 0.1}
+      rein_led:
+        name: Electrical impulse noise (REIN) from new street lighting
+        prior: 0.04
+        mechanism: Cheap LED drivers switching on at dusk radiate impulse noise that couples into nearby copper pairs.
+        chain: [LED street lights installed, Lights switch on at dusk, Impulse noise couples into copper, CRC errors & resyncs, Evening outages on that street]
+        action: Enable impulse-noise protection (INP/G.INP) on the affected lines and file an EMC complaint with the city.
+        expects: {line_errors: 0.95, onset_sunset: 0.9, conc_street: 0.88, works_electrical: 0.75, util_high: 0.15,
+                  conc_card: 0.2, conc_cpe: 0.2, rain: 0.2, card_alarms: 0.1}
+      unknown:
+        name: Something not in our knowledge base
+        prior: 0.05
+        mechanism: None of the known patterns fit; escalate to an expert.
+        chain: [Unknown cause, Observed symptoms]
+        action: Collect more data and escalate.
+        expects: {}
+
+  cell_morning_degradation:
+    title: Mobile site degrades every weekday morning
+    symptom:
+      source: kpi
+      table: kpi
+      time: time
+      entity: cell_id
+      where: {drop_rate_pct: {gt: 2.5}}
+      bin: 1h
+      min_count: 2
+      pad: 0h
+    inventory: {table: cells, key: cell_id}
+    initial_sources: [kpi]
+    observations:
+      conc_site:
+        question: Are the degraded cells all on one site?
+        primitive: concentration
+        sources: [kpi]
+        params: {attribute: site, threshold: 0.7, min_lift: 2.0}
+      conc_sector:
+        question: Are the degraded cells limited to one sector (one antenna / radio)?
+        primitive: concentration
+        sources: [kpi]
+        params: {attribute: sector, threshold: 0.6, min_lift: 1.5}
+      midday:
+        question: Does the degradation continue through midday (10-15 h), outside rush hours?
+        primitive: time_of_day_share
+        sources: [kpi]
+        params: {hours: [10, 15], threshold: 0.25}
+      prb_high:
+        question: Is the radio load (PRB) saturated (>90 %) while calls drop?
+        primitive: metric_in_windows
+        sources: [load]
+        params: {table: prb_load, time: time, value: prb_util_pct, op: ">", threshold: 90, mode: window_share, scope: {col: cell_id, attr: cell_id}}
+      gps_alarms:
+        question: Do timing / GPS-sync alarms coincide with the drops?
+        primitive: alarm_overlap
+        sources: [oss]
+        params: {table: oss_alarms, time: time, col: alarm, regex: "SYNC|GPS|TIMING", threshold: 0.3, pad_hours: 1}
+      hw_alarms:
+        question: Do radio hardware alarms (VSWR / HW) coincide with the drops?
+        primitive: alarm_overlap
+        sources: [oss]
+        params: {table: oss_alarms, time: time, col: alarm, regex: "VSWR|HW_|RADIO", threshold: 0.3, pad_hours: 1}
+      sw_change:
+        question: Was software changed on this site shortly before the onset?
+        primitive: event_near_onset
+        sources: [changes, kpi]
+        params: {table: change_log, time: time, text: change, regex: "SW|software|upgrade", days_before: 7, days_after: 1,
+                 location: {col: site, attr: site}}
+      crane_permit:
+        question: Was construction (e.g. a crane) permitted next to the site just before the onset?
+        primitive: event_near_onset
+        sources: [permits, kpi]
+        params: {table: permits, time: date, text: description, regex: "žeriav|crane|stavb|lešen", days_before: 10, days_after: 1,
+                 location: {col: site, attr: site}}
+    hypotheses:
+      commuter_load:
+        name: Commuter rush overloads the site
+        obvious: true
+        prior: 0.45
+        mechanism: Morning commuters exhaust radio resources; admission control and handovers fail.
+        chain: [Morning rush, PRB saturation, Admission / handover failures, Dropped calls]
+        action: Add capacity (new carrier / small cell).
+        expects: {prb_high: 0.92, midday: 0.1, gps_alarms: 0.1, hw_alarms: 0.15, sw_change: 0.2, crane_permit: 0.25, conc_sector: 0.3, conc_site: 0.8}
+      hw_fault:
+        name: Faulty radio / antenna in one sector
+        obvious: true
+        prior: 0.2
+        mechanism: A degraded radio or feeder causes drops in one sector.
+        chain: [Radio / feeder degrades, One sector loses coverage, Dropped calls]
+        action: Replace radio unit / feeder.
+        expects: {conc_sector: 0.85, hw_alarms: 0.7, prb_high: 0.2, midday: 0.55, gps_alarms: 0.1, sw_change: 0.2, crane_permit: 0.25, conc_site: 0.9}
+      sw_regression:
+        name: Software upgrade regression
+        prior: 0.15
+        mechanism: A new software load misbehaves under certain conditions.
+        chain: [SW upgrade, Feature bug, Dropped calls]
+        action: Roll back the software.
+        expects: {sw_change: 0.85, midday: 0.55, prb_high: 0.3, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.25, crane_permit: 0.25, conc_site: 0.8}
+      interference:
+        name: External radio interference
+        prior: 0.1
+        mechanism: An external transmitter raises the noise floor.
+        chain: [External transmitter, Uplink noise rise, Dropped calls]
+        action: Spectrum scan with the regulator.
+        expects: {midday: 0.5, prb_high: 0.2, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.45, sw_change: 0.2, crane_permit: 0.3, conc_site: 0.7}
+      gps_timing:
+        name: GPS timing loss caused by a construction crane
+        prior: 0.04
+        mechanism: A crane boom swinging over the site shadows the GPS timing antenna during working hours; the site loses phase sync and calls drop.
+        chain: [Crane erected next to site, Boom shadows GPS antenna 07-16 on workdays, Timing sync lost, Interference & handover failures, Dropped calls]
+        action: Relocate the GPS antenna (or add PTP timing backup) and agree crane slewing limits with the builder.
+        expects: {gps_alarms: 0.88, crane_permit: 0.75, midday: 0.88, prb_high: 0.15, hw_alarms: 0.15, conc_sector: 0.15, sw_change: 0.2, conc_site: 0.9}
+      unknown:
+        name: Something not in our knowledge base
+        prior: 0.06
+        mechanism: None of the known patterns fit; escalate to an expert.
+        chain: [Unknown cause, Observed symptoms]
+        action: Collect more data and escalate.
+        expects: {}
+
+  churn_spike:
+    title: Sudden churn spike among residential customers
+    symptom:
+      source: crm
+      table: churn
+      time: churn_time
+      entity: customer_id
+      bin: 1D
+      min_count: 12
+      min_entity_count: 1
+      pad: 0h
+    inventory: {table: customers, key: customer_id}
+    initial_sources: [crm]
+    observations:
+      exit_price:
+        question: Do leaving customers say 'price' in the exit survey?
+        primitive: symptom_value_share
+        sources: [crm]
+        params: {col: exit_reason, regex: "cena|price", threshold: 0.5}
+      conc_segment:
+        question: Are the leavers mostly price-sensitive customers?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: segment, threshold: 0.55, min_lift: 1.6}
+      conc_cycle:
+        question: Are the leavers concentrated in one billing cycle?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: bill_cycle, threshold: 0.55, min_lift: 1.8}
+      conc_tariff:
+        question: Are the leavers mostly customers whose tariff price was raised?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: tariff_changed, threshold: 0.55, min_lift: 1.6}
+      conc_region:
+        question: Are the leavers concentrated in one region (network problem)?
+        primitive: concentration
+        sources: [crm]
+        params: {attribute: region, threshold: 0.6, min_lift: 1.6}
+      competitor_offer:
+        question: Did a competitor launch an offer just before the spike?
+        primitive: event_near_onset
+        sources: [market, crm]
+        params: {table: market, time: date, text: description, regex: "zľav|akci|offer|discount", days_before: 10, days_after: 1}
+      tariff_notice:
+        question: Was a price increase announced just before the spike?
+        primitive: event_near_onset
+        sources: [market, crm]
+        params: {table: tariff_notices, time: date, text: description, regex: ".", days_before: 7, days_after: 1}
+      sms_before:
+        question: Did leavers receive a suspension / warning SMS shortly before leaving?
+        primitive: entity_event_precedes
+        sources: [sms, crm]
+        params: {table: sms_log, time: time, entity: customer_id, col: template, regex: "SUSPEN|WARN|DUNN", within_hours: 96, threshold: 0.4}
+      billing_anomaly:
+        question: Did a billing / dunning job report a problem just before the spike?
+        primitive: event_near_onset
+        sources: [billing, crm]
+        params: {table: billing_jobs, time: time, text: text, regex: "WARN|ERROR|FAIL|stale", days_before: 3, days_after: 1}
+    hypotheses:
+      competitor_price:
+        name: Competitor discount pulls price-sensitive customers
+        obvious: true
+        prior: 0.45
+        mechanism: A cheaper competitor offer attracts customers who care most about price.
+        chain: [Competitor discount campaign, Price-sensitive customers compare, Customers port out]
+        action: Retention offer for price-sensitive segment.
+        expects: {conc_segment: 0.85, competitor_offer: 0.9, exit_price: 0.85, sms_before: 0.1, billing_anomaly: 0.15, conc_cycle: 0.15,
+                  conc_tariff: 0.35, tariff_notice: 0.3, conc_region: 0.2}
+      tariff_backlash:
+        name: Backlash against our own price increase
+        obvious: true
+        prior: 0.25
+        mechanism: Customers whose price went up leave.
+        chain: [Price increase notice, Affected customers annoyed, Customers leave]
+        action: Review the price change.
+        expects: {conc_tariff: 0.9, tariff_notice: 0.8, exit_price: 0.8, conc_segment: 0.5, sms_before: 0.1, billing_anomaly: 0.15,
+                  conc_cycle: 0.15, competitor_offer: 0.55, conc_region: 0.2}
+      network_quality:
+        name: Regional network quality problem
+        prior: 0.12
+        mechanism: Bad service in one region drives customers away.
+        chain: [Network degradation in region, Poor experience, Customers leave]
+        action: Fix the regional network issue.
+        expects: {conc_region: 0.85, exit_price: 0.35, conc_segment: 0.25, sms_before: 0.1, billing_anomaly: 0.15, conc_cycle: 0.15,
+                  conc_tariff: 0.3, competitor_offer: 0.55, tariff_notice: 0.3}
+      false_suspension:
+        name: False suspension SMS from a faulty dunning run
+        prior: 0.04
+        mechanism: A nightly dunning job read a stale balance snapshot and told paying customers their service would be suspended; they lost trust and left.
+        chain: [Billing replica lag, Dunning job reads stale balances, False suspension SMS to one billing cycle, Loss of trust, Churn within 1-3 days]
+        action: Stop the job, send an apology + credit to cycle C3, add a balance-freshness guard to dunning.
+        expects: {sms_before: 0.9, billing_anomaly: 0.8, conc_cycle: 0.88, exit_price: 0.55, conc_segment: 0.25, competitor_offer: 0.55,
+                  conc_tariff: 0.3, tariff_notice: 0.3, conc_region: 0.2}
+      unknown:
+        name: Something not in our knowledge base
+        prior: 0.05
+        mechanism: None of the known patterns fit; escalate to an expert.
+        chain: [Unknown cause, Observed symptoms]
+        action: Collect more data and escalate.
+        expects: {}
