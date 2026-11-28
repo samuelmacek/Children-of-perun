@@ -1,4 +1,4 @@
-# NODUS: ako používať tickety
+# NEXUS: ako používať tickety
 
 ## Spustenie
 
@@ -20,23 +20,23 @@ Tickety potrebujú bežiaci server. Statická verzia (GitHub Pages) ich nevie uk
 
 ## Bežný postup
 
-1. **Tickety**: zadajte názov a kliknite *Vytvoriť ticket*. Po vyšetrení incidentu môžete na výsledku použiť *Vytvoriť ticket a opravu*.
-2. V detaile ticketu pripojte existujúci task alebo použite *Vytvoriť a pripojiť*.
-3. Pri oprave zmeňte rolu na **Povinná oprava**. Box *Prečo je ticket otvorený* ukazuje, čo chýba.
-4. Otvorte task, vyplňte **Ako bola oprava overená**, skontrolujte náhľad dopadu a kliknite *Potvrdiť úspešnú opravu*. Zobrazí sa, ktoré tickety sa uzavreli a prečo iné ostali otvorené.
-5. Uzavretý ticket ukazuje **Riešenie**: dôvod, čas, či sa uzavrel automaticky alebo ručne, a ktorý task ho uzavrel.
+1. **Tickety**: kliknite *+ Nový ticket*, napíšte problém a prípadne rovno aj opravu, ktorá ho má vyriešiť. Po vyšetrení incidentu môžete na výsledku použiť *Vytvoriť ticket a opravu*.
+2. Zoznam ukazuje, čo ktorý ticket potrebuje. Filtre: *Otvorené*, *Vyžadujú zásah*, *Čakajú na opravu*, *Vyriešené*.
+3. V detaile je v ružovom boxe **Prečo je ticket otvorený** a nižšie práce. Cez *+ Pridať prácu* pridáte novú alebo pripojíte existujúcu. Zaškrtnutie **Povinná oprava** znamená, že bez nej sa ticket neuzavrie.
+4. Priamo na tickete kliknite **Potvrdiť, že oprava pomohla**, napíšte, ako bola overená, skontrolujte *Čo sa stane po potvrdení* a potvrďte. Zobrazí sa skutočný výsledok zo servera.
+5. Uzavretý ticket ukazuje **Riešenie**: popis, čas, či sa uzavrel automaticky alebo ručne, a ktorá oprava ho uzavrela. Vpravo je história.
 
 ## Znovu otvorenie
 
-*Znovu otvoriť* vyžaduje dôvod a vypne automatické uzatváranie tohto ticketu. Tlačidlom *Znovu povoliť automatické uzatváranie* ho zapnete; započítajú sa až opravy potvrdené po tomto kroku (task treba potvrdiť znova).
+*Problém pretrváva? Znovu otvoriť* vyžaduje dôvod a vypne automatické uzatváranie tohto ticketu. Tlačidlom *Znovu povoliť automatické uzatváranie* ho zapnete. Započítajú sa až opravy potvrdené po tomto kroku, opravu teda treba potvrdiť znova.
 
 ## Roly (výber v menu)
 
 | rola | čo smie |
 |---|---|
-| viewer | iba čítať |
-| operator | vytvárať tickety a tasky, meniť stav tasku, pripájať ako *Súvisiaci* |
-| supervisor | navyše povinné opravy, potvrdenie opravy, ručné zavretie a znovu otvorenie |
+| Pozorovateľ | iba čítať |
+| Operátor | vytvárať tickety a tasky, meniť stav tasku, pripájať ako *Súvisiaci* |
+| Supervízor | navyše povinné opravy, potvrdenie opravy, ručné zavretie a znovu otvorenie |
 
 Výber roly je **ukážkový**: server verí hlavičkám požiadavky a neoveruje prihlásenie. Server preto nevystavujte do siete.
 
