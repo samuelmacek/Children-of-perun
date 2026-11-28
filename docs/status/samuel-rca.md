@@ -52,3 +52,13 @@ Do `main` som zlúčil `rca/independent-eval` + `engine/overlap` (obsahuje `engi
 
 ## LANL (bonus, ak zostane čas)
 Iba DNS nestačí: útočník C17693 má v celom DNS logu len 132 dotazov, takže zdroj útoku sa medzi kandidátmi neobjavil ani raz (0/301). Kontroly bez útoku sú správne v 98 %. Ďalší krok sú sieťové toky (flows). Sťahovanie beží (server ho prerušuje, pokračuje sa s `-C -`). Kód zatiaľ len lokálne.
+
+## Nové v `main` (commit bd70726): na pitch a „wow“ demo
+1. **Abdukcia: „LLM navrhne, dáta rozhodnú“** (`drhouse/core/abduction.py`, API `abduce(ds, case=None)`).
+   Ak engine nevie diagnostikovať, PERUN navrhne nové hypotézy aj s predpoveďami. Engine ich otestuje a prijme len tie, ktorých predpovede prežijú.
+   - Test so skutočnou príčinou vymazanou z KB (seedy 300–303, 12 prípadov): **8/12 nájdené**, 2/12 čestne „neurčené“, 2/12 zle.
+   - Kontroly s plnou KB (24): abdukcia sa **nespustila ani raz**, všetky diagnózy ostali správne.
+   - **Demo:** hero_dsl seed 301 bez `rein_led`. Najprv „neurčené“ (voda 28 %), potom PERUN navrhne „LED streetlight interference“, ktorá má 9 potvrdených a 0 vyvrátených predpovedí, výsledok DIAGNOSED.
+   - **Patrik/UI:** návrh tlačidla „Objednať nový test“ pri stave UNDETERMINED, ktoré zavolá `abduce` a ukáže `proposals` (`confirmed_by`, `refuted_by`) + `after`.
+2. **Efektivita výberu dát** (`drhouse/eval/eig_efficiency.py`, seedy 300–309): skrytú príčinu nájde po **2,67 zdrojoch** (pevný checklist 3,0, náhodné poradie 3,55).
+3. `scripts/perun_codegen.py` (PERUN píše súbor podľa `docs/specs/*.md`) a `scripts/perun_review.py` (PERUN review diffu). Obe šetria tokeny.
