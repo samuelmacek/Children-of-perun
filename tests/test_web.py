@@ -172,13 +172,11 @@ global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};global.addEventListe
 for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
-const totalText=elements.totals.children.map(p=>p.children.map(x=>x.textContent).join(' '));
-if(!totalText.includes(input.items.length+' Incidenty')) throw Error('Incorrect incident count');
-if(elements['overview-chart'].children.length!==4) throw Error('Missing separate type trends');
-DrOverview.render(input.items,{}, {type:input.items[0].symptom,status:'new'}, {value:'affected'},()=>{});
+if(elements.situations.children.length!==input.items.length) throw Error('Missing incident rows');
+if(elements.situations.children.filter(x=>x.className.split(' ').includes('primary')).length!==1) throw Error('Expected one recommended incident');
 DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
-if(!elements.slovakia.children.length||!elements.map.children.length||!elements.result.children.length) throw Error('Missing rendered content');
+if(!elements['country-map'].children.length||!elements.map.children.length||!elements.result.children.length) throw Error('Missing rendered content');
 '''
     result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
@@ -265,9 +263,9 @@ def test_dashboard_brand_navigation_and_regions():
     script = (STATIC / 'app.js').read_text()
     regions = json.loads((STATIC / 'sk-regions.json').read_text())
     assert PRODUCT_NAME == 'ALIBI'
-    assert 'Preverí každého podozrivého.' in page
+    assert 'id="more"' in page
     assert "showScreen('start')" in script
-    assert '<h1>Dashboard</h1>' in page
+    assert 'id="overview-title"' in page
     assert len(regions['regions']) == 8
     assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text()
     assert '.site-header{height:72px;width:100%;background:#E20074' in css
@@ -324,3 +322,40 @@ def test_quick_check_filters_actual_symptoms_and_group():
     assert grouped['total'] == sum(r['entity'] in ids for r in state['records'])
     with pytest.raises(ValueError):
         explore('a7', 999, table='inventory', scope='symptoms')
+
+
+def test_main_path_has_one_primary_action_and_tools_are_separate():
+    from html.parser import HTMLParser
+
+    class Screens(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack = []
+            self.actions = {}
+            self.visible_ids = {}
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag in ('img', 'input', 'link', 'meta', 'br'):
+                return
+            hidden = ('hidden' in attrs and tag != 'main') or any(entry[1] for entry in self.stack)
+            self.stack.append((attrs.get('id'), hidden))
+            screen = next((name for name, _ in self.stack if name in ('start', 'investigation', 'result-screen')), None)
+            if screen and not hidden:
+                self.visible_ids.setdefault(screen, set()).add(attrs.get('id'))
+                if 'primary' in attrs.get('class', '').split():
+                    self.actions[screen] = self.actions.get(screen, 0) + 1
+
+        def handle_endtag(self, tag):
+            if self.stack:
+                self.stack.pop()
+
+    page = Screens()
+    page.feed((STATIC / 'index.html').read_text())
+    # The incident list is created from API data; its first row is the sole primary action.
+    overview = (STATIC / 'overview.js').read_text()
+    assert "i===0?' primary':''" in overview
+    assert page.actions.get('start', 0) == 0
+    assert page.actions['investigation'] == page.actions['result-screen'] == 1
+    for screen in ('start', 'investigation', 'result-screen'):
+        assert not page.visible_ids.get(screen, set()) & {'links', 'filters', 'totals', 'slovakia', 'overview-chart', 'modes', 'timeline', 'story-controls', 'prediction', 'charts'}
