@@ -54,32 +54,78 @@ def clean(ds: Dataset) -> Dataset:
     dedup_keys: dict[str, list[str]] = ds.meta.get("dedup", {})
     for src in ds.sources.values():
         for table in src.tables:
-            df = ds.tables.get(table)
-            if df is None:
-                notes.append(f"[{src.title}] table '{table}' is missing - observations needing it stay untested.")
-                continue
-            tcol = src.time_cols.get(table)
-            if tcol and tcol in df.columns:
-                ts = pd.to_datetime(df[tcol], errors="coerce")
-                bad = int(ts.isna().sum())
-                if bad:
-                    notes.append(f"[{src.title}] {bad} rows in '{table}' with unparseable time dropped.")
-                if src.tz != LOCAL_TZ:
-                    ts = ts.dt.tz_localize(src.tz).dt.tz_convert(LOCAL_TZ).dt.tz_localize(None)
+            # Process each table independently – any error should become a quality note,
+            # not abort the whole cleaning run.
+            try:
+                df = ds.tables.get(table)
+                if df is None:
                     notes.append(
-                        f"[{src.title}] timestamps in '{table}' were in {src.tz}; converted to local time "
-                        f"(without this, windows would be misaligned by 1-2 h)."
+                        f"[{src.title}] table '{table}' is missing - observations needing it stay untested."
                     )
-                df = df.assign(**{tcol: ts}).dropna(subset=[tcol])
-            keys = dedup_keys.get(table)
-            if keys:
-                before = len(df)
-                df = df.drop_duplicates(subset=keys)
-                if before - len(df):
-                    notes.append(f"[{src.title}] {before - len(df)} duplicate rows removed from '{table}'.")
-            num_na = df.select_dtypes("number").isna().sum().sum()
-            if num_na:
-                notes.append(f"[{src.title}] {int(num_na)} missing numeric values in '{table}' (ignored in aggregates).")
-            ds.tables[table] = df.reset_index(drop=True)
+                    continue
+
+                tcol = src.time_cols.get(table)
+                if tcol and tcol in df.columns:
+                    # Parse timestamps, coercing unparsable values to NaT.
+                    ts = pd.to_datetime(df[tcol], errors="coerce")
+                    bad = int(ts.isna().sum())
+                    if bad:
+                        notes.append(
+                            f"[{src.title}] {bad} rows in '{table}' with unparseable time dropped."
+                        )
+
+                    # If the source timezone differs from the local one, localise/convert.
+                    # Use explicit handling for ambiguous/non‑existent times.
+                    if src.tz != LOCAL_TZ:
+                        # If timestamps are still naive, localise them with the required
+                        # ambiguous and nonexistent policies.
+                        if ts.dt.tz is None:
+                            ts = ts.dt.tz_localize(
+                                src.tz, ambiguous="NaT", nonexistent="shift_forward"
+                            )
+                        # Count any NaT introduced by ambiguous localisation (excluding
+                        # those already counted as unparsable).
+                        ambig_na = int(ts.isna().sum()) - bad
+                        if ambig_na:
+                            notes.append(
+                                f"[{src.title}] {ambig_na} ambiguous timestamps in '{table}' dropped."
+                            )
+                        # Convert to local timezone and strip tz‑info.
+                        ts = ts.dt.tz_convert(LOCAL_TZ).dt.tz_localize(None)
+                        notes.append(
+                            f"[{src.title}] timestamps in '{table}' were in {src.tz}; converted to local time "
+                            f"(without this, windows would be misaligned by 1-2 h)."
+                        )
+                    else:
+                        # Source timezone matches local, but timestamps may already be tz‑aware.
+                        if ts.dt.tz is not None:
+                            ts = ts.dt.tz_convert(LOCAL_TZ).dt.tz_localize(None)
+
+                    # Assign the cleaned timestamps and drop rows where the timestamp is NaT.
+                    df = df.assign(**{tcol: ts}).dropna(subset=[tcol])
+
+                # Deduplication.
+                keys = dedup_keys.get(table)
+                if keys:
+                    before = len(df)
+                    df = df.drop_duplicates(subset=keys)
+                    removed = before - len(df)
+                    if removed:
+                        notes.append(
+                            f"[{src.title}] {removed} duplicate rows removed from '{table}'."
+                        )
+
+                # Numeric missing values.
+                num_na = df.select_dtypes("number").isna().sum().sum()
+                if num_na:
+                    notes.append(
+                        f"[{src.title}] {int(num_na)} missing numeric values in '{table}' (ignored in aggregates)."
+                    )
+
+                ds.tables[table] = df.reset_index(drop=True)
+
+            except Exception as e:  # pragma: no cover – defensive, should not happen in tests
+                notes.append(f"[{src.title}] error processing table '{table}': {e}")
+
     ds.quality = notes
     return ds
