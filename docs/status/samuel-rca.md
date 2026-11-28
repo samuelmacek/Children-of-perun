@@ -39,3 +39,16 @@ Typ poruchy (fault@1): 48,9 %. Podľa poruchy: cpu, disk, mem a socket 100 % AC@
 
 ## Návrh pre UI (Patrik)
 Môžeme pridať tenkú JSON vrstvu (`drhouse/api.py`: `list_cases()`, `investigate(source, case) -> dict`) nad `build_report` + kolá + House kritiku, aby UI nemuselo poznať objekty enginu. Chceš ju? Ak áno, napíš kľúče sem alebo do `TEAM.md` (kontrakt).
+
+## Integrácia do `main` (28. 11.): hotové
+Do `main` som zlúčil `rca/independent-eval` + `engine/overlap` (obsahuje `engine/undetermined`) + `ui/web-clean`. Merge bol bez konfliktov.
+- **Patrik:** 3 testy webu padali až v kombinácii UI a overlap enginu (nepreložené `status_reasons`). Doplnil som 2 preklady do `web/sk.py`.
+- Codex review potom našiel a opravil (Codex, overené testami):
+  1. pád Streamlitu na kroku Evidence (DuplicateElementId, mapa sa vykreslila 2×),
+  2. `second_cause` sa nedostal do web API / app.js / exportov. Teraz sa zobrazuje „Možná druhá príčina“, pri `MULTIPLE` obaja podozriví.
+- **Na rozhodnutie Patrika:** redizajn Streamlitu odstránil PERUN tlačidlá (House voice-over, „What else could it be?“ zo starej `streamlit_app.py`). Vrátiť do nového UI?
+- Stav `main`: 72 testov zelených (bez lokálnych LANL testov). Naše benchmarky dávajú po zlúčení rovnaké čísla (Huawei top-1 65,4 %, RE2-TT AC@1 80 %).
+- Odporúčanie: pokračujte vo svojich vetvách od nového `main` (`git pull --rebase origin main`).
+
+## LANL (bonus, ak zostane čas)
+Iba DNS nestačí: útočník C17693 má v celom DNS logu len 132 dotazov, takže zdroj útoku sa medzi kandidátmi neobjavil ani raz (0/301). Kontroly bez útoku sú správne v 98 %. Ďalší krok sú sieťové toky (flows). Sťahovanie beží (server ho prerušuje, pokračuje sa s `-C -`). Kód zatiaľ len lokálne.
