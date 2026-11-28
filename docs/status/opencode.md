@@ -187,3 +187,122 @@ neupravoval.
   dôvod zatiaľ vychádza zo spoločného `change_log`.
 
 **BOD 2 HOTOVÝ**
+
+## BOD 3 – Prehľadnejší výsledok (úloha 2)
+
+### Čo som zmenil
+- `web/api.py` – každá podporujúca odpoveď „nie“ dostane `why_supports`
+  vypočítané z `expects` vedúcej hypotézy a najbližšej alternatívy. Veta
+  vysvetlí, prečo neprítomnosť javu podporuje vedúcu príčinu; neopakuje len
+  nameranú hodnotu a nič nedopočítava mimo KB.
+- `web/static/app.js` – výsledok má hore `result-summary`: záver, presne dva
+  najsilnejšie dôkazy a odporúčaný krok. Ostatné bloky sú v zbaliteľných
+  sekciách: prečo tento záver a celé znenie dôkazov, čo by zmenilo záver
+  a oplatí sa opravovať, podobné situácie, overenie po oprave, ako engine
+  vyberal zdroje a interpretácia. Graf sa vykreslí až po otvorení sekcie.
+- `web/static/diagnostic-explanation.js` – prázdna sekcia „Čo ešte chýba“ sa
+  už nevykreslí.
+- `web/static/result-viz.js` – karta dôkazu zobrazí aj vysvetlenie podporujúceho
+  „nie“.
+- `tests/test_result_summary.py` – 14 testov: vysvetlenie „nie“ pre všetky
+  situácie, iba dva dôkazy v hornej sumári, odporúčaný krok, zbalené sekcie,
+  skrytie prázdneho „Čo ešte chýba“ a falošný DOM pre `a7`, `j5`, `b4`.
+
+### Testy
+- `tests/test_result_summary.py` – 14 passed.
+- `tests/test_web.py::test_screen_fake_dom_smoke` – passed.
+- Plný beh: `639 passed, 9 skipped, 14 warnings in 141.20s`.
+
+### Čo nie je overené
+- Vzhľad zbalených sekcií a grafu na skutočnom zariadení; overené len
+  štruktúrou a falošným DOM.
+- Znenie `why_supports` je odvodené z `expects`; nie je to kalibrovaná
+  pravdepodobnosť a tak je aj formulované.
+
+**BOD 3 HOTOVÝ**
+
+## BOD 4 – Falošná stopa v Skúške naslepo (úloha 4)
+
+### Čo som zmenil
+- `web/api.py` – `investigate(..., lead=...)` vie do **simulovaných** dát pridať
+  zavádzajúcu stopu: dážď v čase začiatku alebo nepravdivú poznámku technika
+  (porucha karty pri DSL, zmena softvéru pri mobilnej sieti). Stopa sa pridáva
+  až po vygenerovaní dát, mení sa iba kópia datasetu; generátory ani KB sa
+  nemenia a `lead` je súčasťou cache kľúča.
+- `web/simulate.py` – `LEADS` podľa typu siete, voľba v `start()`, uloženie
+  baseline verdiktu a v `reveal()` polia `fooled`, `changed`,
+  `baseline_verdict`, `lead_verdict`, `lead_target`. `fooled` znamená, že
+  vedenie sa zmenilo presne na cieľ stopy; `changed` je širšie.
+- `web/static/simulate.js` – výber „Zavádzajúca stopa (simulácia)“ a po
+  odhalení veta, či sa systém nechal nachytať, s porovnaním pred/po.
+- `web/sk.py` – doplnený preklad statusu „Observed symptoms explained by no
+  known hypothesis“; bez neho skúška pri `unknown` + stopa spadla na
+  netranslated vete. Doplnené aj preklady otázok pokrytia.
+- `scripts/measure_false_lead.py` – meranie na nových náhodných seedoch
+  (`--runs`, `--conditions`), vypisuje každé zlyhanie.
+- `tests/test_false_lead.py` – 9 testov: voľby stôp, deterministická zmena
+  verdiktu na seede 0, polia po odhalení, správna/nesprávna oprava pre oba
+  typy sietí a oba režimy, koncový bod opravy a slovenský status pokrytia.
+
+### Meranie (29. 11. 2026, 30 behov na kombináciu)
+Plný výstup je v `docs/status/measure-false-lead.txt`.
+
+| sieť · stopa · podmienky | výsledok |
+|---|---|
+| DSL · dážď · bežné / šum | 30/30 správne, stopa nezmenila vedenie |
+| DSL · technik · bežné / šum | 30/30 správne, stopa nezmenila vedenie |
+| mobil · technik · bežné | 14 správne, 16× správna príčina viedla bez potvrdenia; systém nepotvrdil cieľ stopy |
+| mobil · technik · šum | 13 správne, 17× správna príčina viedla bez potvrdenia |
+| DSL · dážď · chýbajúci zdroj | 16 správne, 14× správna príčina viedla bez potvrdenia |
+| DSL · technik · chýbajúci zdroj | 17 správne, 13× správna príčina viedla bez potvrdenia |
+| mobil · technik · chýbajúci zdroj | 14 správne, 16× sa vedenie zmenilo na „Chyba po aktualizácii programu“ (cieľ stopy), ale systém ho **nepotvrdil** |
+| DSL · dážď · príčina mimo KB | 29× bez potvrdenia, 1× sa vedenie zmenilo na vodu (seed 645248) |
+| DSL · technik · príčina mimo KB | 30× bez potvrdenia |
+| mobil · technik · príčina mimo KB | 14× bez potvrdenia, 16× systém potvrdil nesprávnu príčinu; baseline už pred stopou viedol „Chyba po aktualizácii programu“, takže to nie je účinok stopy |
+
+Zlyhania sú zapísané aj so seedmi v uvedenom súbore. Pri mobilnej sieti
+a chýbajúcom OSS zdroji je stopa reálne silná: zmení vedenie na svoj cieľ,
+hoci ho nepotvrdí. Pri `unknown` je 16 potvrdení nesprávnej príčiny už
+pred pridaním stopy; stopa ich nezvýšila.
+
+### Testy
+- `tests/test_false_lead.py` – 9 passed.
+- Plný beh: `639 passed, 9 skipped, 14 warnings in 141.20s`.
+
+### Čo nie je overené
+- Meranie je syntetické a závislé od náhodných seedov; čísla nie sú
+  pravdepodobnosťou zlyhania v reálnej sieti.
+- „Nachytať sa“ je definované ako zmena vedenia na cieľ stopy, nie ako
+  potvrdenie; UI to tak aj rozlišuje.
+
+**BOD 4 HOTOVÝ**
+
+## BOD 5 – Overenie po oprave (úloha 6)
+
+### Čo som zmenil
+- `web/simulate.py` – `repair(token, kind)` vygeneruje nový dataset po
+  simulovanej oprave. Pri správnej oprave sa dotknutá ulica/DSLAM/stanovište
+  po čase opravy správa ako kontrolná skupina (CRC, SNR, resyncs, drop rate)
+  a zmiznú jeho pôvodné tikety/alarmy. Pri nesprávnej oprave sa rovnako
+  „opraví“ iný, rovnako veľký prvok a dotknutý zostane bez zmeny.
+- `web/simulate.py` – porovnanie pred/po: pri DSL počet ohlásení na dotknutú
+  linku a deň a priemerné CRC, pri mobilnej podiel meraní nad prahom 2,5 %
+  vypadnutých hovorov a priemer. `receded` je odvodené z týchto čísel, nie
+  z odpovede.
+- `web/static/simulate.js` – po odhalení pribudnú dve tlačidlá „Simulovať
+  správnu opravu“ a „Simulovať nesprávnu opravu“; výsledok ukáže pred/po,
+  cieľ opravy a vetu, či príznaky ustúpili. Všetko je označené ako simulácia,
+  nie skutočná oprava ani meranie zo siete.
+- `tests/test_false_lead.py` – testy oboch opráv pre DSL aj mobil, oba režimy
+  (hidden/obvious), a koncový bod `/api/simulate/repair`.
+
+### Testy
+- `tests/test_false_lead.py` – 9 passed (spolu s bodom 4).
+- Plný beh: `639 passed, 9 skipped, 14 warnings in 141.20s`.
+
+### Čo nie je overené
+- Simulácia nepozná skutočný zásah ani čas opravy; čas je pevne 10 dní po
+  začiatku a dáta po oprave sú odvodené z kontrolnej skupiny.
+- Neoverené na skutočnom zariadení; overené API a falošný DOM štruktúrou.
+
+**BOD 5 HOTOVÝ**

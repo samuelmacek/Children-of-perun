@@ -19,7 +19,7 @@ window.DrDiagnosticExplanation = (()=>{
   const missing=(report.missing_data||[]).map(x=>[x.title,x.why].filter(Boolean).join(': '));
   const pending=(d.sources||[]).filter(x=>!x.enabled||!x.consulted).map(x=>x.title+' · '+(!x.enabled?'vypnutý':'zatiaľ nepreverený'));
   const uncertain=[...new Set([...missing,...pending])];
-  list(section,'Čo ešte chýba',uncertain,'Ďalší chýbajúci zdroj nie je uvedený.');
+  if(uncertain.length)list(section,'Čo ešte chýba',uncertain,'');
   if(report.status&&report.status!=='DIAGNOSED'&&Array.isArray(report.status_reasons)&&report.status_reasons.length){list(section,'Prečo záver zostáva neistý',report.status_reasons,'')}
   root.append(section);
  }

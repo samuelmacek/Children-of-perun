@@ -179,13 +179,45 @@ def abduce_situation(identifier, remove=None):
                        'proposals': proposals, 'llm_error': res.get('llm_error')})
 
 
-def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, situation='all'):
+def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, situation='all', lead=None):
     # Cache immutable keys and return a private copy to callers.
-    return deepcopy(_investigate_cached(case, int(step), tuple(sorted(set(disabled))), variant, int(seed), situation))
+    return deepcopy(_investigate_cached(case, int(step), tuple(sorted(set(disabled))), variant, int(seed), situation, lead))
+
+
+def _inject_lead(ds, case, lead):
+    """Add a deliberately misleading recorded lead.  Simulation only."""
+    if lead in (None, '', 'none'):
+        return
+    onset = Engine(ds).ctx.onset
+    if onset is None:
+        return
+    if lead == 'rain' and 'weather' in ds.tables:
+        frame = ds.tables['weather'].copy()
+        mask = ((frame['time'] >= onset - pd.Timedelta(hours=6))
+                & (frame['time'] <= onset + pd.Timedelta(hours=24)))
+        frame.loc[mask, 'rain_mm'] = 4.0
+        ds.tables['weather'] = frame
+    elif lead == 'technician':
+        if case == 'hero_dsl' and 'nms_alarms' in ds.tables and len(ds.tables['nms_alarms']):
+            frame = ds.tables['nms_alarms'].copy()
+            dslam = frame['dslam'].iloc[0]
+            extra = pd.DataFrame([
+                {'time': onset + pd.Timedelta(hours=hour), 'dslam': dslam,
+                 'alarm': 'CARD_FAIL',
+                 'detail': 'Technik potvrdil poruchu karty (nepravdivá poznámka, simulácia)'}
+                for hour in range(0, 13, 2)])
+            ds.tables['nms_alarms'] = pd.concat([frame, extra], ignore_index=True)
+        elif case == 'cell_gps' and 'change_log' in ds.tables and len(ds.tables['change_log']):
+            frame = ds.tables['change_log'].copy()
+            site = frame['site'].iloc[0]
+            extra = pd.DataFrame([{
+                'time': onset - pd.Timedelta(hours=2), 'site': site,
+                'change': 'SW upgrade podľa poznámky technika (nepravdivá, simulácia)'}])
+            ds.tables['change_log'] = pd.concat([frame, extra], ignore_index=True)
 
 
 @lru_cache(maxsize=512)
-def _investigate_cached(case, step, disabled, variant, seed, situation):
+def _investigate_cached(case, step, disabled, variant, seed, situation, lead=None):
     if case not in GENERATORS:
         raise ValueError('Unknown case')
     if variant not in ('hidden', 'obvious'):
@@ -193,6 +225,10 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
     if situation not in ('all', 'obvious', 'missing', 'interrupt', 'unknown', 'noisy'):
         raise ValueError('Unknown situation')
     original = _situation_dataset(case, situation, seed, variant)
+    if lead not in (None, '', 'none'):
+        original = copy(original)
+        original.tables = dict(original.tables)
+        _inject_lead(original, case, lead)
     if situation == 'missing':
         disabled = (*disabled, {'hero_dsl':'line', 'cell_gps':'oss', 'churn_sms':'sms'}[case])
     disabled = set(disabled)
