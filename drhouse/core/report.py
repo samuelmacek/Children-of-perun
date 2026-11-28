@@ -28,6 +28,23 @@ def evidence_matrix(eng: Engine, inv: Investigation) -> list[dict[str, Any]]:
     return rows
 
 
+def investigation_status(eng: Engine, inv: Investigation) -> dict[str, Any]:
+    """UI contract (see TEAM.md). Placeholder logic: the engine owner replaces this body, keys stay stable."""
+    final = inv.final
+    accepted = bool(final.critique.get("accept")) and inv.verdict != "unknown"
+    reasons = [] if accepted else [p["text"] for p in final.critique["points"]] or [final.critique["verdict"]]
+    missing, seen = [], set()
+    for o, d in eng.obs_defs.items():
+        m = inv.measured.get(o)
+        if m is not None and m.result.value is not None:
+            continue
+        for s in d["sources"]:
+            if s not in eng.ds.sources and s not in seen:
+                seen.add(s)
+                missing.append({"source": s, "title": s, "why": d["question"]})
+    return {"status": "DIAGNOSED" if accepted else "UNDETERMINED", "status_reasons": reasons, "missing_data": missing}
+
+
 def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
     final = inv.final
     post = final.posterior
@@ -61,6 +78,7 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
     trajectory = [{"round": r.index, "added": r.added_source, **{h: round(p, 4) for h, p in r.posterior.items()}} for r in inv.rounds]
     first_leader = max(inv.rounds[0].posterior, key=inv.rounds[0].posterior.get)
     return {
+        **investigation_status(eng, inv),
         "case": inv.case.get("title"),
         "verdict": win,
         "verdict_name": wh["name"],
