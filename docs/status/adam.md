@@ -1,5 +1,13 @@
 # Status: Adam (vetva `engine/perun-v2`)
 
+## Teraz: vetva `docs/pre-freeze` (ne-engine body z „čo zmeniť pred freezom“)
+- `requirements.txt`: `huggingface_hub==2.5.0` (potrebuje `scripts/download_rcaeval.py`).
+- `tests/test_web.py`: 5 fake-DOM testov sa bez Node.js **preskočí** (predtým padali s `FileNotFoundError`). S Node.js bežia ako doteraz.
+- `scripts/risk_coverage.py` (+ `tests/test_risk_coverage.py`): n, Wilson 95 % CI, pokrytie, presnosť pri tvrdení, AURC, Brier/ECE iba pre `confidence`. Mimo `drhouse/core`.
+- `docs/pitch/`: `trust_slide.md` (čomu veríme a čomu nie), `demo_3min.md`, `qa.md` (rečníkov treba prideliť).
+- **Nájdené:** `data/huawei_results.csv` nemá `status`, dáva 34,6 % zlých pri 0 % abstencii, kým `docs/engine_perun_eval.md` uvádza 29,9 % ok / 2,4 % zle. Treba pregenerovať po zmrazení.
+- Engine body (1–6 v PDF) tu nie sú, ostávajú pre engine vetvu.
+
 ## Hotové
 - **Engine v2** (`drhouse/core/engine.py`, `house.py`, `status.py`, `report.py`): kontrafaktuálny flip-test, jediný zdroj pravdy `house` ↔ `status`, falsifier-safe `early_stop`. Čísla: `docs/engine_perun_eval.md`.
 - **Reálne adaptéry + benchmarky**: `drhouse/data/telecomts.py`, `optical_failure.py`, `drhouse/eval/telecomts_bench.py`, `optical_bench.py`.
