@@ -42,10 +42,19 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Sources unavailable')
                     data = json.loads((Path(__file__).parent / 'analyst.json').read_text())[identifier]
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
-            elif url.path in ('/api/investigate', '/api/report', '/api/prediction'):
+            elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
-                if url.path == '/api/prediction':
+                if url.path in ('/api/facts', '/api/prediction'):
+                    data = investigate_situation(q.get('situation', ['a7'])[0], 999, [])
+                if url.path == '/api/facts':
+                    data.pop('action', None)
+                    data.pop('next_source', None)
+                    data['suspects'] = []
+                    data['history'] = []
+                    data['report'] = {'onset': min((r['time'] for r in data['records']), default='')}
+                    body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+                elif url.path == '/api/prediction':
                     from web.predict import prediction
                     body = json.dumps(prediction(data), ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
                 elif url.path == '/api/report':

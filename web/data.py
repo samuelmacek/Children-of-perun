@@ -2,8 +2,7 @@
 from collections import Counter
 import re
 import pandas as pd
-from drhouse.core.engine import find_case
-from web.api import SITUATIONS, dataset, investigate_situation
+from web.api import SITUATIONS, dataset, investigate_situation, symptom_spec, dataset_symptom_rows, inventory_spec
 
 
 def explore(identifier, step=0, disabled=None, table=None, search='', column='', value='', sort='', direction='', page=0, before=False, scope='', group_column='', group_value=''):
@@ -13,24 +12,23 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed, 0.9 if scenario == 'noisy' else 0.3)
     state = investigate_situation(identifier, step, disabled)
     active = {s['id'] for s in state['sources'] if s['consulted'] and s['enabled']} if not before else set()
-    tables = [{'id': name, 'source': ds.source_of(name).name, 'available': ds.source_of(name).name in active}
+    tables = [{'id': name, 'source': ds.source_of(name).name, 'available': True, 'used': ds.source_of(name).name in active}
               for name in ds.tables if ds.source_of(name)]
     result = {'tables': tables}
     if table is None:
         return result
     entry = next((t for t in tables if t['id'] == table), None)
-    if not entry or not entry['available']:
+    if not entry:
         raise ValueError('Table unavailable')
     frame = ds.tables[table].copy()
-    spec = find_case(ds.case)['symptom']
+    spec = symptom_spec(ds.case)
     if scope == 'symptoms':
         if table != spec['table']:
             raise ValueError('Invalid symptom table')
-        from drhouse.core.engine import Engine
-        from web.api import symptom_rows
-        frame = symptom_rows(Engine(ds).ctx).copy()
+        frame = dataset_symptom_rows(ds).copy()
         if group_column:
-            invspec = find_case(ds.case).get('inventory', {})
+            invspec = inventory_spec(ds.case)
+            inventory_owner = ds.source_of(invspec.get('table'))
             inventory = ds.tables[invspec['table']]
             if group_column not in inventory.columns or invspec['key'] not in inventory.columns:
                 raise ValueError('Invalid group')
@@ -40,7 +38,7 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     columns = list(frame.columns)
     if column and column not in columns or sort and sort not in columns:
         raise ValueError('Unknown column')
-    frame = frame.fillna('').astype(str)
+    frame = frame.astype(object).fillna('').astype(str)
     if search:
         mask = frame.apply(lambda col: col.str.contains(search, case=False, regex=False)).any(axis=1)
         frame = frame[mask]
@@ -58,11 +56,11 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     if time:
         days = frame[time].str.slice(0, 10).value_counts().sort_index()
         daily = [{'date': str(k), 'count': int(v)} for k, v in days.items() if re.fullmatch(r'\d{4}-\d\d-\d\d', str(k))]
-    spec = find_case(ds.case)['symptom']
+    spec = symptom_spec(ds.case)
     key = spec['entity']
     shares = {}
-    if key in columns and spec['source'] in active:
-        affected = {row['entity'] for row in state['records']}
+    if key in columns:
+        affected = set(dataset_symptom_rows(ds)[key].astype(str))
         for c in choices:
             if c == key: continue
             group = frame.groupby(c)[key].agg(['size', lambda x: x.isin(affected).sum()])

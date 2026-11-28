@@ -30,6 +30,20 @@ SITUATIONS = {
     'j5': ('Poprad', 'Odchod zákazníkov', 'churn_sms', 'unknown', 9, 520, 140),
 }
 
+def symptom_spec(case):
+    from drhouse.core.engine import find_case
+    return find_case(case)['symptom']
+
+
+def inventory_spec(case):
+    from drhouse.core.engine import find_case
+    return find_case(case).get('inventory', {})
+
+
+def dataset_symptom_rows(ds):
+    return symptom_rows(Engine(ds).ctx)
+
+
 def situation_list():
     # Only the initial symptom table is used: no diagnoses or investigation outcomes.
     from drhouse.core.engine import find_case
@@ -64,6 +78,12 @@ def dataset(case, variant, seed, noise=0.3):
 
 
 def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, situation='all'):
+    # Cache immutable keys and return a private copy to callers.
+    return deepcopy(_investigate_cached(case, int(step), tuple(sorted(set(disabled))), variant, int(seed), situation))
+
+
+@lru_cache(maxsize=512)
+def _investigate_cached(case, step, disabled, variant, seed, situation):
     if case not in GENERATORS:
         raise ValueError('Unknown case')
     if variant not in ('hidden', 'obvious'):
@@ -136,15 +156,35 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     # Symptom records are provided for entity-specific history, not hidden sources.
     records = []
     if not symptom.empty:
-        records = [{'date': str(row[spec['time']])[:10], 'entity': str(row[spec['entity']]),
+        records = [{'date': str(row[spec['time']])[:10], 'time': str(row[spec['time']]), 'entity': str(row[spec['entity']]),
                     'detail': ' · '.join(f'{sk.field(col)}: {sk.event(str(row[col]))}' for col in symptom.columns
                                          if col not in (spec['time'], spec['entity'], '_in_window') and pd.notna(row[col]))}
                    for _, row in symptom.iterrows()]
     rep['status_reasons'] = [sk.reason(x) for x in rep['status_reasons']]
     rep['missing_data'] = [{'source': x['source'], 'title': sk.SOURCES[x['source']], 'why': sk.reason(x['why'])} for x in rep['missing_data']]
     rep['verdict_name'] = sk.NAMES.get(inv.verdict, rep['verdict_name'])
-    rep['rejected'] = []
-    report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')}
+    # Compare each measured fact with the posterior-weighted rival mixture.
+    support = []
+    for obs, measured in inv.measured.items():
+        if measured.result.value is None:
+            continue
+        llr = eng.log_lr(inv.verdict, measured, inv.final.posterior)
+        if llr > 0:
+            support.append({'obs': obs, 'text': sk.evidence(obs, measured), 'llr': llr,
+                            'against_rivals': not measured.result.value})
+    support.sort(key=lambda item: -item['llr'])
+    rejected = []
+    for rival in rep['rejected']:
+        if not rival['obvious']:
+            continue
+        facts = []
+        for obs, measured in inv.measured.items():
+            if measured.result.value is not None and eng.likelihood(rival['id'], measured) < 0.4 and eng.likelihood(inv.verdict, measured) > eng.likelihood(rival['id'], measured):
+                facts.append(sk.evidence(obs, measured))
+        rejected.append({'name': sk.NAMES.get(rival['id'], rival.get('name', rival['id'])), 'facts': facts})
+    rep['rejected'] = rejected
+    rep['support'] = support
+    report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected','support')}
     if second := rep.get('second_cause'):
         second = {**second, 'name': sk.NAMES.get(second['id'], second['name'])}
         for key in ('leader_evidence', 'second_evidence'):
@@ -166,6 +206,38 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         for _, row in ds.tables['sun'].iterrows():
             hour, minute = str(row['sunset']).split(':')
             sunsets.append({'date': str(row['date'])[:10], 'sunset': int(hour) * 60 + int(minute)})
+    # Aggregate only tables whose owners have been consulted. Values retain their
+    # table and date so the UI can open the corresponding source records.
+    chart_series = []
+    affected = set(symptom[spec['entity']].astype(str)) if not symptom.empty else set()
+    def daily_mean(table, value, group=None):
+        frame = ds.tables[table].copy()
+        frame['date'] = pd.to_datetime(frame['time']).dt.strftime('%Y-%m-%d')
+        if group:
+            frame['group'] = frame[group].astype(str).isin(affected).map({True: 'Dotknuté', False: 'Ostatné'})
+        else:
+            frame['group'] = 'Všetky'
+        return [{'date': str(day), 'group': str(g), 'value': float(v)}
+                for (day, g), v in frame.groupby(['date', 'group'])[value].mean().items()]
+    if case == 'hero_dsl' and {'line', spec['source']} <= active and affected:
+        chart_series.append({'id': 'crc', 'table': 'line_stats', 'rows': daily_mean('line_stats', 'crc_errors', 'line_id')})
+    if case == 'hero_dsl' and 'nms' in active:
+        chart_series.append({'id': 'uplink', 'table': 'nms_util', 'rows': daily_mean('nms_util', 'uplink_util_pct')})
+    if case == 'cell_gps' and 'kpi' in active:
+        frame = ds.tables['kpi']
+        values = frame.groupby(frame['time'].dt.hour)['drop_rate_pct'].mean()
+        chart_series.append({'id': 'drop', 'table': 'kpi', 'rows': [{'hour': int(h), 'value': float(v)} for h, v in values.items()]})
+    if case == 'cell_gps' and 'oss' in active:
+        frame = ds.tables['oss_alarms']
+        frame = frame[frame['alarm'].str.contains('GPS|SYNC|TIMING', case=False, regex=True)]
+        values = frame.groupby(frame['time'].dt.hour).size()
+        chart_series.append({'id': 'alarms', 'table': 'oss_alarms', 'rows': [{'hour': int(h), 'value': int(v)} for h, v in values.items()]})
+    if case == 'churn_sms':
+        for name, source in [('sms_log', 'sms'), ('billing_jobs', 'billing')]:
+            if source in active:
+                frame = ds.tables[name]
+                values = frame.groupby(frame['time'].dt.strftime('%Y-%m-%d')).size()
+                chart_series.append({'id': name, 'table': name, 'rows': [{'date': str(day), 'value': int(v)} for day, v in values.items()]})
     history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
                 'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
                 'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured]}
@@ -176,8 +248,8 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
             'report': report,
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
-            'daily': daily, 'records': records, 'events': events, 'unit': UNITS[case],
-            'symptom_table': spec['table'], 'symptom_entity': spec['entity'],
+            'daily': daily, 'records': records, 'events': events, 'chart_series': chart_series, 'unit': UNITS[case],
+            'symptom_table': spec['table'], 'symptom_entity': spec['entity'], 'symptom_source': spec['source'],
             'event_tables': [{'table': table, 'source': sk.SOURCES[src.name]} for table in ds.meta.get('timeline', {}) if table != spec['table'] and (src := original.source_of(table)) and src.name in active]}
 
 
@@ -191,7 +263,13 @@ def markdown(data):
         lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
     if second:
         lines += [f"## Možná druhá príčina: {second['name']}"] + ['- ' + x['evidence'] for x in second['second_evidence']] + ['']
-    lines += ['## Dôkazy'] + ['- ' + x for x in (data['suspects'][0]['fits'] if data['suspects'] else [])] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
+    lines += ['## Najsilnejšie dôkazy pre vedúcu hypotézu']
+    lines += ['- ' + x['text'] + (' Neprítomnosť tohto javu hovorí proti alternatívam.' if x['against_rivals'] else '') for x in r['support']] or ['- Zatiaľ nie je dostupný pozitívny dôkaz.']
+    lines += ['', '## Zdanlivo očividné vysvetlenie']
+    lines += ['- ' + x['name'] + ': ' + ('; '.join(x['facts']) if x['facts'] else 'Zatiaľ nie je k dispozícii rozlišujúci dôkaz.') for x in r['rejected']] or ['- Žiadna odlišná očividná alternatíva nie je určená.']
+    lines += ['', '## Stav'] + ['- ' + x for x in r['status_reasons']]
+    lines += ['', '## Čo ešte nevieme'] + (['- ' + x['title'] + ': ' + x['why'] for x in r['missing_data']] or ['- Ďalšie chýbajúce zdroje neboli označené.'])
+    lines += ['', f"Záznamy príznaku: {len(data['records'])} ({data['unit']}); dotknuté entity: {len({x['entity'] for x in data['records']})}."]
     if r['status'] == 'DIAGNOSED':
         lines += ['', '## Odporúčaný postup', data['action']]
     else:

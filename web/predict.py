@@ -12,7 +12,9 @@ def counts(daily):
         return {'available': False, 'reason': 'Zdroj príznakov ešte nebol preverený alebo neobsahuje záznamy.'}
     by_day = {date.fromisoformat(row['date']): row['count'] for row in daily}
     start, end = min(by_day), max(by_day)
-    values = [by_day.get(start + timedelta(days=i), 0) for i in range((end-start).days+1)]
+    if len(by_day) != (end-start).days+1:
+        return {'available': False, 'reason': 'V denných údajoch chýbajú dni; bez úplného radu nemožno predpoveď spoľahlivo overiť.'}
+    values = [by_day[start + timedelta(days=i)] for i in range((end-start).days+1)]
     if len(values) < 15:
         return {'available': False, 'reason': 'Na priebežné overenie treba aspoň 15 dní; dostupných je %d.' % len(values)}
     model = lambda xs: mean(xs[-7:])
