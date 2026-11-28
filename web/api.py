@@ -122,7 +122,15 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     rep['missing_data'] = [{'source': x['source'], 'title': sk.SOURCES[x['source']], 'why': sk.reason(x['why'])} for x in rep['missing_data']]
     rep['verdict_name'] = sk.NAMES[inv.verdict]
     rep['rejected'] = []
-    return {'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
+    series = []
+    measurement = inv.measured.get('onset_sunset')
+    if measurement and set(measurement.sources) <= active:
+        values = measurement.result.details.get('series', {})
+        series = [{'date': d, 'onset': float(o), 'sunset': float(s)}
+                  for d, o, s in zip(values.get('date', []), values.get('onset', []), values.get('m', []))]
+    history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()}}
+               for i, r in enumerate(rounds)]
+    return {'history': history, 'sunset_series': series, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
             'report': {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected')},
@@ -135,7 +143,7 @@ def markdown(data):
     r = data['report']
     lines = ['# Vyšetrovanie Dr. House', '', data['title'], '']
     lines += [('Príčina: ' if r['status'] == 'DIAGNOSED' else 'Nepotvrdené. Vedúca hypotéza: ') + r['verdict_name'] + '.', '']
-    lines += ['## Dôkazy'] + ['- ' + x for x in data['suspects'][0]['fits']] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
+    lines += ['## Dôkazy'] + ['- ' + x for x in (data['suspects'][0]['fits'] if data['suspects'] else [])] + ['', '## Stav'] + (['- Ďalšie zdroje ešte neboli preverené.'] if data['step'] < data['max_step'] else ['- ' + x for x in r['status_reasons'] if '0 z 0' not in x])
     if r['status'] == 'DIAGNOSED':
         lines += ['', '## Odporúčaný postup', data['action']]
     else:

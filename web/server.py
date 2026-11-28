@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path in ('/api/investigate', '/api/report'):
                 q = parse_qs(url.query)
-                data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q else None)
+                data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
                 if url.path == '/api/report':
                     body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
                 else:

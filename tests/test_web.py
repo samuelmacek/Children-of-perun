@@ -107,3 +107,30 @@ def test_preset_source_can_be_restored():
     assert next(s for s in restored['sources'] if s['id'] == 'city')['enabled']
     assert not any(e['source'] == 'Kalendár mestských prác' for e in initial['events'])
     assert any(e['source'] == 'Kalendár mestských prác' for e in restored['events'])
+
+
+def test_all_situations_every_step_and_source_gate():
+    from web.api import situation_list, investigate_situation
+    for item in situation_list():
+        identifier = item['id']
+        last = investigate_situation(identifier, 999)
+        for step in range(last['max_step'] + 1):
+            d = investigate_situation(identifier, step)
+            assert len(d['history']) == step + 1
+            assert d['history'][-1]['scores'] == {s['id']: s['score'] for s in d['suspects']}
+            assert 'truth' not in json.dumps(d).lower()
+            assert 'variant' not in json.dumps(d).lower()
+            if d['sunset_series']:
+                assert all(next(s for s in d['sources'] if s['id'] == name)['consulted'] for name in ('line', 'env'))
+            for source in d['sources']:
+                off = investigate_situation(identifier, step, [source['id']])
+                assert not next(s for s in off['sources'] if s['id'] == source['id'])['consulted']
+                assert all(e['source'] != source['title'] for e in off['events'])
+                if source['id'] in ('line', 'env'):
+                    assert not off['sunset_series']
+
+
+def test_markdown_without_suspects():
+    data = investigate('hero_dsl')
+    data['suspects'] = []
+    assert '## Dôkazy' in markdown(data)
