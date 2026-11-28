@@ -338,7 +338,10 @@ def _investigate_cached(case, step, disabled, variant, seed, situation):
                 'choice': [{'title': sk.SOURCES.get(k, k), 'gain': round(float(v), 3), 'chosen': k == r.next_source}
                            for k, v in sorted(r.eig.items(), key=lambda kv: -kv[1]) if isfinite(v)]}
                for i, r in enumerate(rounds)]
-    return {'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
+    from web.decision_view import decision_view
+    decision = decision_view(eng, inv, active, rep['status'], symptom[spec['entity']].nunique() if not symptom.empty else 0,
+                             {'hero_dsl': 'line', 'cell_gps': 'cell', 'churn_sms': 'customer'}[case])
+    return {'decision': _json_safe(decision), 'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
             'discriminators': discriminators,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
