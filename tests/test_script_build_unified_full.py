@@ -1219,7 +1219,12 @@ def test_entrypoint_via_runpy(tmp_path, monkeypatch):
         np.save(h_base / "topology.npy", np.array([[0]], dtype=np.int32), allow_pickle=False)
 
     # Ensure argparse sees only the script name
-    monkeypatch.setattr(sys, "argv", [str(repo_root / "scripts" / "build_unified_dataset.py")])
+    monkeypatch.setattr(sys, "argv", [
+        str(repo_root / "scripts" / "build_unified_dataset.py"),
+        "--data-dir", str(data_dir),
+        "--out", str(tmp_path / "unified.jsonl"),
+        "--manifest", str(tmp_path / "manifest.json"),
+    ])
 
     # Run the script as __main__, expecting a SystemExit (exit code 0 or 1)
     with pytest.raises(SystemExit) as exc:

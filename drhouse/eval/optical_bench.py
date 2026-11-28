@@ -8,6 +8,7 @@ following columns:
 """
 from __future__ import annotations
 
+import argparse
 import csv
 from pathlib import Path
 from typing import List, Dict
@@ -51,7 +52,8 @@ def _run_one(case: str, early_stop: bool) -> Dict[str, any]:
     }
 
 
-def main() -> None:
+def main(out: Path | None = None) -> None:
+    out = out or RESULT_CSV
     cases = list_cases()
     if not cases:
         print("No optical cases found – exiting benchmark.")
@@ -62,9 +64,9 @@ def main() -> None:
         results.append(_run_one(case, early_stop=False))
         results.append(_run_one(case, early_stop=True))
 
-    RESULT_CSV.parent.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = list(results[0].keys())
-    with RESULT_CSV.open("w", encoding="utf-8", newline="") as f:
+    with out.open("w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(results)
@@ -92,4 +94,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    _ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    _ap.add_argument("--out", type=Path, default=RESULT_CSV, help="result CSV path")
+    main(_ap.parse_args().out)

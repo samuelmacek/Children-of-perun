@@ -533,6 +533,8 @@ def test_optical_main_via_runpy(monkeypatch, tmp_path):
             writeheader=lambda: None, writerows=lambda rows: None
         ),
     )
+    out = tmp_path / "optical_runpy.csv"
+    monkeypatch.setattr(sys, "argv", ["optical_bench", "--out", str(out)])
     runpy.run_module("drhouse.eval.optical_bench", run_name="__main__")
 
 # ----------------------------------------------------------------------
@@ -635,4 +637,6 @@ def test_telecomts_main_via_runpy(monkeypatch, tmp_path):
             writeheader=lambda: None, writerows=lambda rows: None
         ),
     )
+    out = tmp_path / "telecomts_runpy.csv"
+    monkeypatch.setattr(sys, "argv", ["telecomts_bench", "--out", str(out)])
     runpy.run_module("drhouse.eval.telecomts_bench", run_name="__main__")
