@@ -9,7 +9,13 @@ from drhouse.core.engine import Engine, Investigation
 from drhouse.core.report import build_report, evidence_matrix
 from drhouse.data.generator import GENERATORS, make
 from web import sk
+from web.branding import PRODUCT_NAME
 
+
+UNITS = {'hero_dsl': 'sťažnosti', 'cell_gps': 'hodiny-merania so zhoršením', 'churn_sms': 'odchody'}
+
+def symptom_rows(ctx):
+    return ctx.symptom_rows[ctx.symptom_rows['_in_window']]
 
 # Map positions and scenario settings describe synthetic demonstrations.
 SITUATIONS = {
@@ -25,7 +31,19 @@ SITUATIONS = {
 }
 
 def situation_list():
-    return [{'id': k, 'city': v[0], 'symptom': v[1], 'x': v[5], 'y': v[6]} for k, v in SITUATIONS.items()]
+    # Only the initial symptom table is used: no diagnoses or investigation outcomes.
+    from drhouse.core.engine import find_case
+    items = []
+    for identifier, (city, symptom, case, scenario, seed, x, y) in SITUATIONS.items():
+        ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
+                     0.9 if scenario == 'noisy' else 0.3)
+        spec = find_case(ds.case)['symptom']
+        rows = symptom_rows(Engine(ds).ctx)
+        counts = rows.groupby(rows[spec['time']].dt.strftime('%Y-%m-%d')).size()
+        items.append({'id': identifier, 'city': city, 'symptom': symptom, 'x': x, 'y': y,
+                      'unit': UNITS[case], 'records': len(rows), 'affected': int(rows[spec['entity']].nunique()),
+                      'daily': [{'date': str(day), 'count': int(count)} for day, count in counts.items()]})
+    return items
 
 def investigate_situation(identifier, step=0, disabled=None):
     if identifier not in SITUATIONS:
@@ -97,7 +115,7 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
     inventory = []
     if owner and owner.name in active:
         inventory = ds.tables[invtable].fillna('').astype(str).to_dict('records')
-    symptom = eng.ctx.symptom_rows if spec['source'] in active else ds.tables[spec['table']].iloc[0:0]
+    symptom = symptom_rows(eng.ctx) if spec['source'] in active else ds.tables[spec['table']].iloc[0:0]
     daily = []
     if not symptom.empty:
         counts = symptom.groupby(symptom[spec['time']].dt.strftime('%Y-%m-%d')).size()
@@ -141,20 +159,29 @@ def investigate(case='hero_dsl', step=0, disabled=(), variant='hidden', seed=0, 
         values = measurement.result.details.get('series', {})
         series = [{'date': d, 'onset': float(o), 'sunset': float(s)}
                   for d, o, s in zip(values.get('date', []), values.get('onset', []), values.get('m', []))]
-    history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()}}
+    sunsets = []
+    if case == 'hero_dsl' and {'line', 'env'} <= active:
+        for _, row in ds.tables['sun'].iterrows():
+            hour, minute = str(row['sunset']).split(':')
+            sunsets.append({'date': str(row['date'])[:10], 'sunset': int(hour) * 60 + int(minute)})
+    history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
+                'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
+                'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured]}
                for i, r in enumerate(rounds)]
-    return {'history': history, 'sunset_series': series, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
+    return {'history': history, 'sunset_series': series, 'sunsets': sunsets, 'case': case, 'title': sk.TITLES[case], 'step': n, 'max_step': len(full.rounds)-1,
             'next_source': sk.SOURCES[inv.final.next_source] if inv.final.next_source else None,
             'sources': [{'id': k, 'title': sk.SOURCES[k], 'enabled': k not in disabled, 'consulted': k in active} for k, v in original.sources.items()],
             'report': report,
             'action': sk.ACTIONS[inv.verdict] if rep['status'] == 'DIAGNOSED' else None,
             'suspects': suspects, 'inventory': inventory, 'inventory_key': invspec.get('key'),
-            'daily': daily, 'records': records, 'events': events}
+            'daily': daily, 'records': records, 'events': events, 'unit': UNITS[case],
+            'symptom_table': spec['table'], 'symptom_entity': spec['entity'],
+            'event_tables': [{'table': table, 'source': sk.SOURCES[src.name]} for table in ds.meta.get('timeline', {}) if table != spec['table'] and (src := original.source_of(table)) and src.name in active]}
 
 
 def markdown(data):
     r = data['report']
-    lines = ['# Vyšetrovanie Dr. House', '', data['title'], '']
+    lines = [f'# Vyšetrovanie {PRODUCT_NAME}', '', data['title'], '']
     second = r.get('second_cause')
     if r['status'] == 'MULTIPLE':
         lines += [f"Nepotvrdené. Podozrivé príčiny: {r['verdict_name']} a {second['name']}.", '']

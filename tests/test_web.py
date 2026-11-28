@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import pytest
 
-from web.api import investigate, markdown
+from web.api import investigate, investigate_situation, markdown
 from web.server import static_path, STATIC
 
 
@@ -181,3 +181,228 @@ def test_streamlit_evidence_renders_one_map(case):
     assert not app.exception
     assert any(header.value == 'What does the evidence say?' for header in app.header)
     assert sum(widget.label == 'Colour points by' for widget in app.selectbox) == 1
+
+
+def test_overview_contains_only_symptom_aggregates():
+    from web.api import situation_list, dataset, SITUATIONS
+    from drhouse.core.engine import find_case
+    for item in situation_list():
+        assert set(item) == {'id', 'city', 'symptom', 'x', 'y', 'records', 'affected', 'daily', 'unit'}
+        assert set(item['daily'][0]) == {'date', 'count'}
+        assert item['records'] == sum(day['count'] for day in item['daily'])
+        _, _, case, scenario, seed, _, _ = SITUATIONS[item['id']]
+        ds = dataset(case, 'obvious' if scenario == 'obvious' else 'hidden', seed,
+                     0.9 if scenario == 'noisy' else 0.3)
+        spec = find_case(ds.case)['symptom']
+        from drhouse.core.engine import Engine
+        ctx = Engine(ds).ctx
+        rows = ctx.symptom_rows[ctx.symptom_rows['_in_window']]
+        assert item['records'] == len(rows)
+        assert item['affected'] == rows[spec['entity']].nunique()
+        assert not any(word in json.dumps(item).lower() for word in ('truth', 'variant', 'status', 'verdict', 'diagnos'))
+
+
+def test_chart_and_map_modules_execute_without_browser():
+    import subprocess
+    from web.api import situation_list, investigate_situation
+    payload = json.dumps({'items': situation_list(), 'data': investigate_situation('a7', 999)})
+    script = r'''
+const fs=require('fs'), vm=require('vm');
+class Element {
+ constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attributes={};this.classList={add(){},remove(){},contains(){return false},toggle(){}};}
+ append(...xs){xs.forEach(x=>{this.children.push(x);x.parentNode=this})}
+ appendChild(x){this.append(x);return x} replaceChildren(...xs){this.children=[];this.append(...xs)}
+ setAttribute(k,v){this.attributes[k]=v} removeAttribute(k){delete this.attributes[k]} addEventListener(){} querySelectorAll(){return []} focus(){}
+}
+const elements={}; global.window=global;global.document={createElement:t=>new Element(t),createElementNS:(n,t)=>new Element(t),getElementById:id=>elements[id]||(elements[id]=new Element('div')),querySelector:()=>new Element('div'),querySelectorAll:()=>[],addEventListener(){}};
+global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};global.addEventListener=()=>{};global.history={pushState(){},back(){}};
+for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
+const input=JSON.parse(fs.readFileSync(0,'utf8'));
+DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
+if(elements.situations.children.length!==input.items.length) throw Error('Missing incident rows');
+if(elements.situations.children.filter(x=>x.className.split(' ').includes('primary')).length!==1) throw Error('Expected one recommended incident');
+DrCharts.render(new Element('div'),new Element('div'),input.data);
+vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
+if(!elements['country-map'].children.length||!elements.map.children.length||!elements.result.children.length) throw Error('Missing rendered content');
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_data_exploration_source_gate_and_filtering():
+    from web.data import explore
+    listing = explore('a7', before=True)['tables']
+    assert listing and not any(t['available'] for t in listing)
+    with pytest.raises(ValueError):
+        explore('a7', before=True, table=listing[0]['id'])
+    listing = explore('a7', 0)['tables']
+    locked = next(t for t in listing if not t['available'])
+    with pytest.raises(ValueError):
+        explore('a7', 0, table=locked['id'])
+    data = explore('a7', 0, table='inventory')
+    assert data['total'] > 25 and len(data['rows']) == 25
+    choice = data['choices']['street'][0]
+    filtered = explore('a7', 0, table='inventory', column='street', value=choice['value'])
+    assert filtered['total'] == choice['count']
+    assert all(r['street'] == choice['value'] for r in filtered['rows'])
+    assert 'street' in filtered['shares']
+    assert not any(x in json.dumps(data).lower() for x in ('truth', 'variant', 'verdict'))
+
+
+def test_analyst_validation_is_reproducible_and_ids_match():
+    from web.validate_analyst import validate
+    from web.api import SITUATIONS
+    raw = {identifier: [] for identifier in SITUATIONS}
+    raw[next(iter(raw))] = ['a fabricated claim not present in any source']
+    result = validate(raw)
+    assert set(result) == set(SITUATIONS)
+    assert sum(x['dropped'] for x in result.values()) == 1
+    assert all(not x['statements'] for x in result.values())
+    with pytest.raises(ValueError):
+        validate({'wrong': {}})
+
+
+def test_data_module_fake_dom():
+    import subprocess
+    from web.data import explore
+    payload = json.dumps(explore('a7', 0, table='inventory'))
+    script = r'''
+const fs=require('fs'),vm=require('vm');
+class E {constructor(t){this.tagName=t;this.children=[];this.style={};this.attributes={}} append(...v){this.children.push(...v)} replaceChildren(...v){this.children=[...v]} setAttribute(k,v){this.attributes[k]=v}}
+global.window=global;global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
+vm.runInThisContext(fs.readFileSync('web/static/data.js','utf8'));
+const data=JSON.parse(fs.readFileSync(0,'utf8'));const root=new E('div');let pinned;
+const module=DrData.create(root,()=>new URLSearchParams(),x=>pinned=x);module.state.data=data;module.state.table='inventory';module.render();
+if(!root.children.length)throw Error('No content');
+const pin=root.children.find(x=>x.textContent==='Pripnúť aktuálny pohľad');pin.onclick();
+if(pinned.total!==data.total||!Array.isArray(pinned.daily))throw Error('Missing snapshot');
+DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if(root.children.length<2)throw Error('Missing comparison');
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_static_colours_use_brand_neutrals_and_labelled_status_only():
+    import re
+    brand = {'e20074', '8f004a', 'f58abd'}
+    status = {'956000', '247044'}
+    for file in STATIC.rglob('*'):
+        if file.suffix not in {'.css', '.js', '.html', '.svg'}:
+            continue
+        text = file.read_text()
+        for match in re.finditer(r'#[0-9a-fA-F]{3,8}\b', text):
+            value = match.group()[1:].lower()
+            if len(value) in (3, 4):
+                rgb = ''.join(c * 2 for c in value[:3])
+            else:
+                rgb = value[:6]
+            neutral = len(rgb) == 6 and rgb[:2] == rgb[2:4] == rgb[4:6]
+            assert neutral or rgb in brand or (file.name == 'style.css' and rgb in status), (file, match.group())
+    css = (STATIC / 'style.css').read_text()
+    assert '.pending{color:#956000}' in css
+    assert '.proven{color:#247044}' in css
+
+
+def test_dashboard_brand_navigation_and_regions():
+    from web.branding import PRODUCT_NAME
+    page = (STATIC / 'index.html').read_text()
+    css = (STATIC / 'style.css').read_text()
+    script = (STATIC / 'app.js').read_text()
+    regions = json.loads((STATIC / 'sk-regions.json').read_text())
+    assert PRODUCT_NAME == 'ALIBI'
+    assert 'id="more"' in page
+    assert "showScreen('start')" in script
+    assert 'id="overview-title"' in page
+    assert len(regions['regions']) == 8
+    assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text()
+    assert '.site-header{height:72px;width:100%;background:#E20074' in css
+    assert all(x in css for x in ('max-width:1279px', 'max-width:1024px', 'max-width:768px', 'max-width:600px'))
+    assert 'drawer' not in page.lower()
+    assert all('id="nav-' + x + '"' in page for x in ('start', 'investigation', 'data'))
+    for file in list(STATIC.rglob('*.js')) + list(STATIC.rglob('*.html')) + list(STATIC.rglob('*.css')) + list(Path('web').glob('*.py')):
+        assert not any(name in file.read_text() for name in ('Dr. House', 'NEXUS', 'PRAMEŇ'))
+
+
+def test_prediction_backtests_and_source_gates():
+    from web.predict import prediction
+    dsl = investigate_situation('a7', 999)
+    result = prediction(dsl, today='2026-11-14')
+    assert result['counts']['backtest'] == {'n': 25, 'model_mae': 2.43, 'last_mae': 3.6, 'week_mae': 3.72}
+    assert result['counts']['available'] and result['counts']['low'] <= result['counts']['estimate'] <= result['counts']['high']
+    assert not result['onset']['available']
+    assert result['onset']['backtest']['model_mae'] == 10.71
+    mobile = prediction(investigate_situation('c9', 999))['counts']
+    assert not mobile['available'] and mobile['estimate'] is None
+    assert mobile['backtest']['week_mae'] == 5.85
+    assert not prediction(investigate_situation('e8', 999))['counts']['available']
+    for source in ('line', 'env'):
+        assert 'backtest' not in prediction(investigate_situation('a7', 999, [source]))['onset']
+    assert not prediction(investigate_situation('a7', 999, ['crm']))['counts']['available']
+
+
+def test_prediction_rolling_no_future_leakage_and_missing_days():
+    from datetime import date, timedelta
+    from web.predict import counts, onset
+    first = date(2026, 1, 1)
+    daily = [{'date': str(first + timedelta(days=i)), 'count': i % 4} for i in range(30) if i != 5]
+    result = counts(daily)
+    assert result['backtest']['n'] == 23  # the missing calendar day is zero
+    rows = [{'date': str(first + timedelta(days=i)), 'sunset': 1000 + (i % 3)*40,
+             'onset': 1020 + (i % 3)*40} for i in range(21)]
+    target = rows[-1]['date']
+    forecast = onset(rows, today=target)
+    assert forecast['available'] and forecast['minutes'] == rows[-1]['sunset'] + 20
+    rows[-1]['onset'] = 0
+    rows.append({'date': '2027-01-01', 'sunset': 0, 'onset': 0})
+    assert onset(rows, today=target) == forecast
+    assert onset(rows[:-2], today=target, sunsets=[{'date': target, 'sunset': 1080}])['minutes'] == 1100
+    assert not onset(rows, today='2026-02-01')['available']  # no sunset for today
+
+
+def test_quick_check_filters_actual_symptoms_and_group():
+    from web.data import explore
+    state = investigate_situation('a7', 999)
+    rows = explore('a7', 999, table=state['symptom_table'], scope='symptoms')
+    assert rows['total'] == len(state['records'])
+    grouped = explore('a7', 999, table=state['symptom_table'], scope='symptoms', group_column='street', group_value='Kvetná')
+    ids = {x[state['inventory_key']] for x in state['inventory'] if x['street'] == 'Kvetná'}
+    assert grouped['total'] == sum(r['entity'] in ids for r in state['records'])
+    with pytest.raises(ValueError):
+        explore('a7', 999, table='inventory', scope='symptoms')
+
+
+def test_main_path_has_one_primary_action_and_tools_are_separate():
+    from html.parser import HTMLParser
+
+    class Screens(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.stack = []
+            self.actions = {}
+            self.visible_ids = {}
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag in ('img', 'input', 'link', 'meta', 'br'):
+                return
+            hidden = ('hidden' in attrs and tag != 'main') or any(entry[1] for entry in self.stack)
+            self.stack.append((attrs.get('id'), hidden))
+            screen = next((name for name, _ in self.stack if name in ('start', 'investigation', 'result-screen')), None)
+            if screen and not hidden:
+                self.visible_ids.setdefault(screen, set()).add(attrs.get('id'))
+                if 'primary' in attrs.get('class', '').split():
+                    self.actions[screen] = self.actions.get(screen, 0) + 1
+
+        def handle_endtag(self, tag):
+            if self.stack:
+                self.stack.pop()
+
+    page = Screens()
+    page.feed((STATIC / 'index.html').read_text())
+    # The incident list is created from API data; its first row is the sole primary action.
+    overview = (STATIC / 'overview.js').read_text()
+    assert "i===0?' primary':''" in overview
+    assert page.actions.get('start', 0) == 0
+    assert page.actions['investigation'] == page.actions['result-screen'] == 1
+    for screen in ('start', 'investigation', 'result-screen'):
+        assert not page.visible_ids.get(screen, set()) & {'links', 'filters', 'totals', 'slovakia', 'overview-chart', 'modes', 'timeline', 'story-controls', 'prediction', 'charts'}
