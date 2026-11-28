@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .engine import Engine, Investigation
+from .status import investigation_status
 
 
 def evidence_matrix(eng: Engine, inv: Investigation) -> list[dict[str, Any]]:
@@ -26,23 +27,6 @@ def evidence_matrix(eng: Engine, inv: Investigation) -> list[dict[str, Any]]:
                 row[h] = "✅" if lik > 0.62 else ("❌" if lik < 0.38 else "·")
         rows.append(row)
     return rows
-
-
-def investigation_status(eng: Engine, inv: Investigation) -> dict[str, Any]:
-    """UI contract (see TEAM.md). Placeholder logic: the engine owner replaces this body, keys stay stable."""
-    final = inv.final
-    accepted = bool(final.critique.get("accept")) and inv.verdict != "unknown"
-    reasons = [] if accepted else [p["text"] for p in final.critique["points"]] or [final.critique["verdict"]]
-    missing, seen = [], set()
-    for o, d in eng.obs_defs.items():
-        m = inv.measured.get(o)
-        if m is not None and m.result.value is not None:
-            continue
-        for s in d["sources"]:
-            if s not in eng.ds.sources and s not in seen:
-                seen.add(s)
-                missing.append({"source": s, "title": s, "why": d["question"]})
-    return {"status": "DIAGNOSED" if accepted else "UNDETERMINED", "status_reasons": reasons, "missing_data": missing}
 
 
 def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
@@ -122,7 +106,12 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
         if r.next_source:
             L.append(f"   next data: {eng.ds.sources[r.next_source].title} (expected info gain {r.eig[r.next_source]:.2f} bits)")
         L.append("")
-    L.append(f"VERDICT: {rep['verdict_name']} ({rep['confidence']:.0%})")
+    diagnosed = rep["status"] == "DIAGNOSED"
+    head = "VERDICT" if diagnosed else "UNDETERMINED - leading suspect only"
+    L.append(f"{head}: {rep['verdict_name']} (score {rep['confidence']:.0%})")
+    if not diagnosed:
+        L += [f"   ! {r}" for r in rep["status_reasons"]]
+        L += [f"   missing: {m['title']} - {m['why']}" for m in rep["missing_data"]]
     L.append("   chain: " + " -> ".join(rep["chain"]))
     L.append(f"   first impression was: {rep['first_impression_name']}" + (" - OVERTURNED" if rep["overturned"] else " - confirmed"))
     for s in rep["support"][:5]:
@@ -132,7 +121,7 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
         L.append(f"   {rj['name']} (peak {rj['peak']:.0%} -> {rj['posterior']:.1%})")
         for k in rj["killers"][:2]:
             L.append(f"      expected {k['expected']} for \"{k['question']}\", got {k['answer']}: {k['evidence']}")
-    L.append(f"ACTION: {rep['action']}")
+    L.append(f"ACTION: {rep['action']}" if diagnosed else "ACTION: collect the missing data before acting.")
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
         L += [f"   - {q}" for q in rep["data_quality"]]

@@ -3,6 +3,7 @@ import pytest
 
 from drhouse.core.engine import Engine
 from drhouse.core.primitives import in_windows
+from drhouse.core.status import investigation_status
 from drhouse.data.generator import GENERATORS, make, make_raw
 from drhouse.core.loaders import clean
 
@@ -53,3 +54,21 @@ def test_in_windows():
     w = [(pd.Timestamp("2026-10-01 10:00"), pd.Timestamp("2026-10-01 12:00"))]
     t = pd.Series(pd.to_datetime(["2026-10-01 09:59", "2026-10-01 10:00", "2026-10-01 11:59", "2026-10-01 12:00"]))
     assert in_windows(t, w).tolist() == [False, True, True, False]
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+@pytest.mark.parametrize("mode", ["hidden", "obvious"])
+def test_full_data_is_diagnosed(scenario, mode):
+    eng = Engine(make(scenario, mode, noise=0.3, seed=11))
+    assert investigation_status(eng, eng.run())["status"] == "DIAGNOSED"
+
+
+@pytest.mark.parametrize("scenario", list(GENERATORS))
+def test_without_extra_sources_no_cause_is_claimed(scenario):
+    ds = make(scenario, "hidden", noise=0.3, seed=11)
+    initial = set(Engine(ds).case["initial_sources"])
+    for source in set(ds.sources) - initial:
+        ds.sources.pop(source)
+    eng = Engine(ds)
+    status = investigation_status(eng, eng.run())
+    assert status["status"] == "UNDETERMINED" and status["status_reasons"] and status["missing_data"]

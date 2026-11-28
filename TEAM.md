@@ -23,7 +23,18 @@
 | `missing_data` | `list[{source, title, why}]` | aké dáta by pomohli |
 | `verdict`, `verdict_name` | `str` | pri `UNDETERMINED` iba **vedúci podozrivý**, nie verdikt |
 
-Teraz je za tým dočasná logika (prijal to kritik?). Kľúče sa nemenia, mení sa len výpočet. Nový kľúč najprv zapíšte sem.
+Počíta to `drhouse/core/status.py` (návrh z Perunu, skontrolovaný a zmeraný). Nový kľúč najprv zapíšte sem.
+
+### Namerané na syntetických dátach, seedy 700–709 (nepoužité pri úpravách)
+| | predtým (vždy tvrdil) správne / zle | teraz správne / zle / neurčené |
+|---|---|---|
+| plné dáta | 100 % / 0 % | 100 % / 0 % / 0 % |
+| skrytá príčina, chýba 1 zdroj | 74 % / 26 % | 0 % / 0 % / 100 % |
+| skrytá príčina, chýbajú 2 | 48 % / 52 % | 0 % / 0 % / 100 % |
+| očividná, chýba 1 | 100 % / 0 % | 55 % / 0 % / 45 % |
+| očividná, chýbajú 2 | 100 % / 0 % | 27 % / 0 % / 73 % |
+
+**Známe limity:** je to opatrné, pri skrytej príčine stačí chýbajúci zdroj a systém sa zdrží, aj keď by väčšinou trafil. „Neznáma príčina“ stále nemá predikcie. Kritik (`house.py`) má vlastné prijatie a môže si so `status` protirečiť. `benchmark.py` stav ešte nereportuje. Vyšetrovanie sa nezastavuje skôr.
 
 ## Míľniky (návrh)
 so 18:00 prvá verzia každého prúdu v samostatnej vetve · so 22:00 zlúčené do `main` · so 24:00 engine zmrazený · ne 08:00 jeden beh na odloženej sade · ne 10:00 zmrazenie kódu a záložné video · ne 10–12 nácvik a odovzdanie
