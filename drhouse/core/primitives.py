@@ -405,7 +405,28 @@ def log_error_shift(ctx: Context, table: str, service: str, time: str = "time", 
     return ObsResult(bool(val), _margin_conf(rr, ratio, n_post + 5, scale=2.0), ev, {"ratio": rr})
 
 
+def table_flag(ctx: Context, table: str, key: str, col: str, op: str = ">=", threshold: float = 0.5, key_col: str = "alarm",
+               scale: float | None = None, n_col: str | None = None) -> ObsResult:
+    """Generic check of a precomputed per-entity statistic (e.g. learned from history)."""
+    df = ctx.ds.tables.get(table)
+    if df is None:
+        return ObsResult(None, 0.5, f"No table {table}.")
+    row = df[df[key_col] == key]
+    if row.empty:
+        return ObsResult(None, 0.5, f"{key} not in {table}.")
+    x = float(row[col].iloc[0])
+    n = int(row[n_col].iloc[0]) if n_col else 50
+    if n_col and n < 5:
+        return ObsResult(None, 0.5, f"{key}: too little history ({n} co-occurrences).")
+    val = {">=": x >= threshold, "<=": x <= threshold, ">": x > threshold, "<": x < threshold}[op]
+    sc = scale if scale is not None else max(abs(threshold), 1e-6)
+    conf = round(min(0.95, 0.55 + 0.4 * min(1.0, abs(x - threshold) / sc)) * (1 if n >= 20 else 0.5 + n / 40), 3)
+    extra = f" (based on {n} co-occurrences)" if n_col else ""
+    return ObsResult(bool(val), max(conf, 0.5), f"{key}: {col} = {x:g} ({op} {threshold:g}?){extra}.", {"x": x})
+
+
 PRIMITIVES: dict[str, Callable[..., ObsResult]] = {
+    "table_flag": table_flag,
     "metric_shift": metric_shift,
     "dominant_metric": dominant_metric,
     "log_error_shift": log_error_shift,
