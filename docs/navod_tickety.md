@@ -48,3 +48,15 @@ Každá zmena sa zapisuje do časti **Audit** v detaile. Automatické uzavretia 
 2. Potvrďte opravu s poznámkou. Uzavrú sa oba tickety.
 3. Jeden znovu otvorte s dôvodom. Druhý ostane uzavretý.
 4. Tretí ticket dostane dve povinné opravy: po prvej ostane otvorený, po druhej sa uzavrie.
+
+## Mapa obcí
+
+V menu zvoľte **Mapa** a napíšte obec, mesto alebo mestskú časť (diakritika nie je potrebná). Rovnaké názvy rozlíšite podľa okresu. Zobrazí sa mapa, menšie časti v okolí, aktuálne počasie, slnko a výstrahy SHMÚ a tickety pre dané miesto. Tlačidlom **Zapísať poruchu** vytvoríte ticket s miestom; ak predtým kliknete na časť, zapíše sa aj tá.
+
+- Zoznam obcí: GeoNames (CC BY 4.0), uložený v `web/places_sk.json`; obnoví ho `python scripts/build_places.py SK.zip`.
+- Mapa: dlaždice OpenStreetMap sa zobrazia hneď (treba internet). Obrys miesta sa dotiahne zo služby Nominatim a uloží sa do `data/places_cache/`.
+- Počasie: Open-Meteo (modelové hodnoty, bezplatne len na nekomerčné použitie). Výstrahy: SHMÚ OpenData. Slnko: Astral.
+- Do služieb sa posiela iba názov miesta, súradnice a dátum.
+- Ukážkové diagnostické dáta sa pre nové miesta nevytvárajú.
+
+Po stiahnutí novej verzie spustite `pip install -r requirements.txt` (pribudli `astral`, `defusedxml`, `certifi`).

@@ -1,30 +1,31 @@
 """Any Slovak municipality or locality: search, map layers and current weather.
 
-Search is offline (web/places_sk.json, GeoNames, CC BY 4.0). Streets and boundaries come from
-OpenStreetMap when a place is first opened and are cached on disk. Weather comes from Open-Meteo.
+Search and nearby localities are offline (web/places_sk.json, GeoNames, CC BY 4.0). The browser draws
+OpenStreetMap tiles; the outline of a place comes from Nominatim and is cached on disk. Weather, sun and warnings come from
+the drhouse.external providers (Open-Meteo, Astral, SHMU).
 Only the place name and coordinates are sent to these services.
 """
 import json
 import math
 import os
 import re
-import ssl
-import time
 import unicodedata
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from drhouse.external.http import tls_context
+from drhouse.external.models import IncidentContext
+from drhouse.external.service import run_providers
 
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get('NEXUS_PLACES_CACHE') or ROOT.parent / 'data' / 'places_cache')
 AGENT = {'User-Agent': 'network-diagnostics-demo/1.0'}
-OVERPASS = 'https://overpass-api.de/api/interpreter'
 NOMINATIM = 'https://nominatim.openstreetmap.org/search'
-WEATHER = 'https://api.open-meteo.com/v1/forecast'
 FIELDS = ('id', 'name', 'kind', 'district', 'region', 'lat', 'lon', 'population', 'parent')
-ROAD_CLASS = {'motorway': 2, 'trunk': 2, 'primary': 2, 'secondary': 1, 'tertiary': 1}
-_weather = {}
 
 
 class Unavailable(Exception):
@@ -71,22 +72,10 @@ def get(identifier):
     raise ValueError('Unknown place')
 
 
-@lru_cache(maxsize=1)
-def _tls():
-    # Some Python installations ship without root certificates; certificate checks stay on.
-    context = ssl.create_default_context()
-    try:
-        import certifi
-        context.load_verify_locations(certifi.where())
-    except ImportError:
-        pass
-    return context
-
-
 def _fetch(url, data=None, timeout=45):
     try:
         request = Request(url, data=urlencode(data).encode() if data else None, headers=AGENT)
-        with urlopen(request, timeout=timeout, context=_tls()) as response:
+        with urlopen(request, timeout=timeout, context=tls_context()) as response:
             return json.load(response)
     except (OSError, ValueError) as exc:
         raise Unavailable(str(exc)) from exc
@@ -97,27 +86,19 @@ def distance_km(lat1, lon1, lat2, lon2):
     return 6371 * math.hypot(x, math.radians(lat2 - lat1))
 
 
-def _streets(place):
-    population = place['population']
-    big = population > 60000
-    radius = 6000 if big else 2800 if population > 10000 else 1800 if place['kind'] == 'obec' else 1200
-    kinds = 'motorway|trunk|primary|secondary|tertiary'
-    if not big:
-        kinds += '|unclassified|residential|living_street'
-    point = f"{place['lat']},{place['lon']}"
-    query = (f'[out:json][timeout:40];(way(around:{radius},{point})[highway~"^({kinds})$"];'
-             f'node(around:{max(radius, 5000)},{point})[place~"^(borough|suburb|quarter|neighbourhood|village|hamlet)$"];'
-             ');out geom;')
-    ways, parts = [], []
-    for element in _fetch(OVERPASS, {'data': query}, 60).get('elements', []):
-        tags = element.get('tags', {})
-        if element['type'] == 'way' and element.get('geometry'):
-            line = [[round(p['lon'], 5), round(p['lat'], 5)] for p in element['geometry']]
-            ways.append([ROAD_CLASS.get(tags.get('highway'), 0), line, tags.get('name', '')])
-        elif element['type'] == 'node' and tags.get('name'):
-            parts.append({'name': tags['name'], 'type': tags['place'], 'lat': element['lat'], 'lon': element['lon']})
-    parts.sort(key=lambda p: distance_km(place['lat'], place['lon'], p['lat'], p['lon']))
-    return ways, parts[:60]
+def parts(identifier, limit=30):
+    """Nearby localities from the offline list, nearest first."""
+    place = get(identifier)
+    whole_city = place['population'] > 100000
+    found = []
+    for other in places():
+        if other['id'] == place['id'] or other['kind'] != 'cast':
+            continue
+        away = distance_km(place['lat'], place['lon'], other['lat'], other['lon'])
+        own = other['parent'] == place['name'] and (whole_city or other['district'] == place['district'])
+        if own or away <= (2.5 if place['kind'] == 'cast' else 4):
+            found.append((not own, away, other))
+    return [dict(item[2]) for item in sorted(found, key=lambda item: item[:2])[:limit]]
 
 
 def _boundary(place):
@@ -137,52 +118,25 @@ def _boundary(place):
     return []
 
 
-def map_layers(identifier):
+def boundary(identifier):
     place = get(identifier)
-    cached = CACHE / f"{place['id']}.json"
+    cached = CACHE / f"boundary-{place['id']}.json"
     if cached.is_file():
         return json.loads(cached.read_text(encoding='utf-8'))
-    ways, parts = _streets(place)
-    try:
-        boundary, complete = _boundary(place), True
-    except Unavailable:
-        boundary, complete = [], False
-    result = {'ways': ways, 'parts': parts, 'boundary': boundary,
-              'attribution': '© prispievatelia OpenStreetMap (ODbL)'}
-    if complete and ways:
-        CACHE.mkdir(parents=True, exist_ok=True)
-        temporary = cached.with_suffix('.tmp')
-        temporary.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
-        temporary.replace(cached)
+    result = {'boundary': _boundary(place)}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    temporary = cached.with_suffix('.tmp')
+    temporary.write_text(json.dumps(result), encoding='utf-8')
+    temporary.replace(cached)
     return result
 
 
-def weather(identifier):
+def weather(identifier, providers=None):
+    """Current external evidence for a place: weather, sun and SHMU warnings (drhouse.external)."""
     place = get(identifier)
-    saved = _weather.get(place['id'])
-    if saved and time.time() - saved[0] < 600:
-        return saved[1]
-    url = WEATHER + '?' + urlencode({
-        'latitude': place['lat'], 'longitude': place['lon'], 'timezone': 'Europe/Bratislava',
-        'current': 'temperature_2m,precipitation,wind_gusts_10m,relative_humidity_2m',
-        'hourly': 'precipitation,wind_gusts_10m', 'daily': 'sunrise,sunset',
-        'past_hours': 24, 'forecast_hours': 1, 'forecast_days': 1})
-    data = _fetch(url, timeout=15)
-    try:
-        current = data['current']
-        result = {
-            'time': current['time'], 'temperature_c': current['temperature_2m'],
-            'humidity_pct': current['relative_humidity_2m'], 'precipitation_mm': current['precipitation'],
-            'wind_gust_kmh': current['wind_gusts_10m'],
-            'rain_24h_mm': round(sum(v or 0 for v in data['hourly']['precipitation'][:24]), 1),
-            'max_gust_24h_kmh': max((v for v in data['hourly']['wind_gusts_10m'][:24] if v is not None), default=None),
-            'sunrise': data['daily']['sunrise'][0], 'sunset': data['daily']['sunset'][0],
-            'attribution': 'Weather data by Open-Meteo.com (CC BY 4.0)', 'kind': 'model',
-        }
-    except (KeyError, IndexError, TypeError) as exc:
-        raise Unavailable('Unexpected weather response') from exc
-    _weather[place['id']] = (time.time(), result)
-    return result
+    context = IncidentContext(f"place-{place['id']}", place['lat'], place['lon'], datetime.now(ZoneInfo('Europe/Bratislava')),
+                              location_name=place['name'], location_precision='city_centroid', lookback_hours=24)
+    return {key: value.to_dict() for key, value in run_providers(context, providers).items()}
 
 
 def api(path, params):
@@ -193,8 +147,10 @@ def api(path, params):
             return 200, search(get_one('q'))
         if path == '/api/places/detail':
             return 200, get(get_one('id'))
-        if path == '/api/places/map':
-            return 200, map_layers(get_one('id'))
+        if path == '/api/places/parts':
+            return 200, parts(get_one('id'))
+        if path == '/api/places/boundary':
+            return 200, boundary(get_one('id'))
         if path == '/api/places/weather':
             return 200, weather(get_one('id'))
     except ValueError:

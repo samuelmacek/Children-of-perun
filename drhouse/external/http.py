@@ -7,9 +7,11 @@ size cap, TTL cache keyed by URL.
 from __future__ import annotations
 
 import os
+import ssl
 import time
 import urllib.error
 import urllib.request
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 TRUSTED_HOSTS = {"api.open-meteo.com", "archive-api.open-meteo.com", "opendata.shmu.sk"}
@@ -29,6 +31,22 @@ class HttpError(Exception):
 _cache: dict[str, tuple[float, bytes]] = {}
 
 
+@lru_cache(maxsize=1)
+def tls_context() -> ssl.SSLContext:
+    """Verified TLS. Some Python installations (macOS) ship without root certificates."""
+    context = ssl.create_default_context()
+    try:
+        import certifi
+        context.load_verify_locations(certifi.where())
+    except ImportError:
+        pass
+    return context
+
+
+def _open(request, timeout):
+    return urllib.request.urlopen(request, timeout=timeout, context=tls_context())
+
+
 def get(url: str, ttl: float = 900.0, retries: int = 1, opener=None) -> tuple[bytes, bool]:
     """Return (body, from_cache). Raises HttpError. `opener` is injectable for tests."""
     host = urlsplit(url).hostname or ""
@@ -37,7 +55,7 @@ def get(url: str, ttl: float = 900.0, retries: int = 1, opener=None) -> tuple[by
     hit = _cache.get(url)
     if hit and time.time() - hit[0] < ttl:
         return hit[1], True
-    open_ = opener or urllib.request.urlopen
+    open_ = opener or _open
     attempt = 0
     while True:
         try:

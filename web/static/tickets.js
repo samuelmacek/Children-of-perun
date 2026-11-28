@@ -316,5 +316,5 @@ $('nav-tickets').onclick=()=>{tab='tickets';search='';creating=false;openList()}
 ['tickets','tasks'].forEach(name=>$('tab-'+name).onclick=()=>{tab=name;search='';creating=false;list()});
 $('ticket-back').onclick=()=>{tab='tickets';openList()};
 $('task-back').onclick=()=>{tab='tasks';openList()};
-window.DrTickets={resultButton};
+window.DrTickets={resultButton,openTicket};
 })();
