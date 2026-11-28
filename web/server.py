@@ -1,13 +1,16 @@
-"""Local-only HTTP server for the Dr. House workbench."""
+"""Local-only HTTP server for the workbench."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs, unquote
+import html
 import json
 import mimetypes
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from web.api import investigate_situation, situation_list, markdown
+from web.data import explore
+from web.branding import PRODUCT_NAME
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 
@@ -24,10 +27,28 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
-            elif url.path in ('/api/investigate', '/api/report'):
+            elif url.path in ('/api/data', '/api/analyst'):
+                q = parse_qs(url.query, keep_blank_values=True)
+                get = lambda key, default='': q.get(key, [default])[0]
+                identifier = get('situation', 'a7')
+                disabled = q.get('disabled', []) if 'configured' in q or 'disabled' in q else None
+                if url.path == '/api/data':
+                    data = explore(identifier, get('step', '0'), disabled, get('table') or None,
+                                   get('search'), get('column'), get('value'), get('sort'),
+                                   get('direction'), get('page', '0'), get('before') == '1', get('scope'), get('group_column'), get('group_value'))
+                else:
+                    state = investigate_situation(identifier, get('step', '0'), disabled)
+                    if get('before') == '1' or any(not s['consulted'] or not s['enabled'] for s in state['sources']):
+                        raise ValueError('Sources unavailable')
+                    data = json.loads((Path(__file__).parent / 'analyst.json').read_text())[identifier]
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path in ('/api/investigate', '/api/report', '/api/prediction'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
-                if url.path == '/api/report':
+                if url.path == '/api/prediction':
+                    from web.predict import prediction
+                    body = json.dumps(prediction(data), ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+                elif url.path == '/api/report':
                     body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
                 else:
                     body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
@@ -36,10 +57,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not p.is_file():
                     self.send_error(404); return
                 body = p.read_bytes(); content = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
+                if p == STATIC / 'index.html':
+                    body = body.replace(b'{{PRODUCT_NAME}}', html.escape(PRODUCT_NAME).encode('utf-8'))
             self.send_response(200); self.send_header('Content-Type', content); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
         except (ValueError, TypeError, KeyError):
             self.send_error(400, 'Invalid request')
 
 if __name__ == '__main__':
-    print('Dr. House: http://127.0.0.1:8601', flush=True)
+    print(f'{PRODUCT_NAME}: http://127.0.0.1:8601', flush=True)
     HTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
