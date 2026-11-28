@@ -55,7 +55,7 @@ def _max_expectation_gap(eng, leader: str, rivals: list[str], obs_id: str) -> fl
     return max(abs(leader_p - eng.expects(r, obs_id)) for r in rivals)
 
 
-def investigation_status(eng, inv) -> dict[str, object]:
+def _single_status(eng, inv) -> dict[str, object]:
     post = dict(inv.final.posterior)
     if not post:
         return {
@@ -218,3 +218,26 @@ def investigation_status(eng, inv) -> dict[str, object]:
         "status_reasons": positive_reasons,
         "missing_data": missing_data,
     }
+
+
+def investigation_status(eng, inv) -> dict[str, object]:
+    """Return the existing status contract plus optional residual evidence."""
+    from .overlap import residual_overlap
+
+    result = _single_status(eng, inv)
+    overlap = residual_overlap(eng, inv)
+    if overlap is None:
+        return result
+    independent = overlap.pop("independent")
+    result["second_cause"] = overlap
+    # Missing decisive data, open-set guards and other uncertainties still block claims.
+    blocking = [r for r in result["status_reasons"] if not r.startswith("Multiple strongly contradictory")]
+    if independent and not result["missing_data"] and (result["status"] == "DIAGNOSED" or not blocking):
+        result["status"] = "MULTIPLE"
+        result["status_reasons"] = ["Two hypotheses have distinct, independently sourced positive evidence; the pair is suspected, not confirmed."]
+    else:
+        result["status"] = "UNDETERMINED"
+        if not blocking or result["status_reasons"] == []:
+            result["status_reasons"] = []
+        result["status_reasons"].append("Possible second cause; evidence is insufficient to claim two causes.")
+    return result

@@ -107,8 +107,13 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
             L.append(f"   next data: {eng.ds.sources[r.next_source].title} (expected info gain {r.eig[r.next_source]:.2f} bits)")
         L.append("")
     diagnosed = rep["status"] == "DIAGNOSED"
-    head = "VERDICT" if diagnosed else "UNDETERMINED - leading suspect only"
+    head = "VERDICT" if diagnosed else ("MULTIPLE - suspected causes" if rep["status"] == "MULTIPLE" else "UNDETERMINED - leading suspect only")
     L.append(f"{head}: {rep['verdict_name']} (score {rep['confidence']:.0%})")
+    if rep.get("second_cause"):
+        second = rep["second_cause"]
+        L.append(f"   possible second cause: {second['name']}")
+        for label, key in (("leader", "leader_evidence"), ("second", "second_evidence")):
+            L += [f"   + {label}: {item['evidence']}" for item in second[key]]
     if not diagnosed:
         L += [f"   ! {r}" for r in rep["status_reasons"]]
         L += [f"   missing: {m['title']} - {m['why']}" for m in rep["missing_data"]]
@@ -121,7 +126,7 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
         L.append(f"   {rj['name']} (peak {rj['peak']:.0%} -> {rj['posterior']:.1%})")
         for k in rj["killers"][:2]:
             L.append(f"      expected {k['expected']} for \"{k['question']}\", got {k['answer']}: {k['evidence']}")
-    L.append(f"ACTION: {rep['action']}" if diagnosed else "ACTION: collect the missing data before acting.")
+    L.append(f"ACTION: {rep['action']}" if diagnosed else "ACTION: investigate the suspected causes and collect additional evidence.")
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
         L += [f"   - {q}" for q in rep["data_quality"]]
