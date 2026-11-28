@@ -79,3 +79,6 @@ python scripts/download_optical_failure.py
 
 ## Adding a new domain
 Write a new case in the KB YAML (symptom, observations built from existing primitives, hypotheses with `expects`) and supply the data as CSVs plus `meta.json` (see `core/loaders.py`). The engine itself does not change.
+
+## External Intelligence (externé dôkazy)
+Reálne počasie (Open-Meteo, CC BY 4.0), slnko (Astral, offline) a výstrahy SHMÚ (CAP, CC BY 4.0) pre miesto a čas incidentu, napojené na existujúce pozorovania enginu. Detaily, licencie, demo režim a API: [docs/external_intelligence.md](docs/external_intelligence.md).

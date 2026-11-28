@@ -28,7 +28,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             url = urlsplit(self.path)
-            if url.path == '/api/situations':
+            if url.path == '/api/external-sources/status' or (url.path.startswith('/api/incidents/') and url.path.endswith('/external-evidence')):
+                from web import external_api
+                if url.path == '/api/external-sources/status':
+                    data = external_api.sources_status()
+                else:
+                    data = external_api.get_evidence(url.path.split('/')[3])
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path == '/api/abduce':
                 q = parse_qs(url.query, keep_blank_values=True)
@@ -78,6 +85,37 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header('Content-Type', content); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
         except (ValueError, TypeError, KeyError):
             self.send_error(400, 'Invalid request')
+
+    def do_POST(self):
+        """External Intelligence: POST /api/incidents/<id>/external-evidence/refresh (JSON body optional)."""
+        from web import external_api
+        try:
+            url = urlsplit(self.path)
+            parts = url.path.strip('/').split('/')
+            if not (len(parts) == 5 and parts[:2] == ['api', 'incidents'] and parts[3:] == ['external-evidence', 'refresh']):
+                self.send_error(404); return
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > 100_000:
+                raise ValueError('body too large')
+            raw = self.rfile.read(n) if n else b''
+            if len(raw) != n:
+                raise ValueError('incomplete body')
+            payload = json.loads(raw) if raw else {}
+            if not isinstance(payload, dict):
+                raise ValueError('body must be an object')
+            data = external_api.refresh(parts[2], payload)
+            body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        except external_api.NotFound as e:
+            self._json_error(404, str(e))
+        except (ValueError, TypeError, KeyError) as e:
+            self._json_error(400, str(e) or 'Invalid request')
+        except Exception as e:  # never drop the connection; external providers are isolated anyway
+            self._json_error(500, f'Interná chyba: {type(e).__name__}')
+
+    def _json_error(self, code, message):
+        body = json.dumps({'error': {'code': code, 'message': message}}, ensure_ascii=False).encode()
+        self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
 if __name__ == '__main__':
     print(f'{PRODUCT_NAME}: http://127.0.0.1:8601', flush=True)
