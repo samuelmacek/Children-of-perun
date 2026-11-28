@@ -4,9 +4,10 @@ import time
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from drhouse.app.model import synthetic, markdown_report, source_name, statement
+from drhouse.app.model import synthetic, run, markdown_report, source_name, statement
 from drhouse.app.operations import arrivals, at_time, state, log
 from drhouse.data.generator import SCENARIO_TITLES
+from drhouse.app.extras import timeline_view, comparison
 
 STYLE = '''<style>
 .block-container {max-width:1200px;padding-top:2rem;padding-bottom:5rem}
@@ -19,7 +20,8 @@ SCENARIOS = list(SCENARIO_TITLES)
 STEPS = ['Problem', 'First impression', 'Evidence', 'Suspect changes', 'Conclusion / not proven']
 
 def dataset(s):
-    return synthetic(s, 'hidden', .3, 1)[0]
+    active = st.session_state.get('presenter_active', False)
+    return synthetic(s, st.session_state.get('variant', 'hidden') if active else 'hidden', float(st.session_state.get('noise', .3)) if active else .3, int(st.session_state.get('seed', 1)) if active else 1)[0]
 
 def rank(eng, posterior):
     for h, score in sorted(posterior.items(), key=lambda x: -x[1]):
@@ -29,17 +31,37 @@ def rank(eng, posterior):
 def cases():
     st.title('Open incidents')
     st.write('Choose an incident to understand what happened and decide what to check.')
+    mode = st.radio('Data', ['Synthetic telco scenarios', 'Real incidents (RCAEval)', 'Telco alarm storms (Huawei)'], horizontal=True)
+    if mode != 'Synthetic telco scenarios':
+        from drhouse.data import rcaeval, huawei_alarms
+        huawei = mode == 'Telco alarm storms (Huawei)'
+        cases = huawei_alarms.list_cases() if huawei else rcaeval.list_cases()
+        if not cases:
+            name, script = ('Huawei', 'huawei') if huawei else ('RCAEval', 'rcaeval')
+            st.info(f'Run `python scripts/download_{script}.py` to download {name} cases.')
+        else:
+            case = st.selectbox('Case', cases)
+            if st.button('Open selected incident', type='primary'):
+                st.session_state['real_selection'] = (mode, case); st.switch_page('pages/investigation.py')
+        with st.expander('Presenter settings'):
+            st.session_state['presenter_active'] = st.toggle('Presenter controls', value=st.session_state.get('presenter_active', False), key='presenter')
+        return
     for s in SCENARIOS:
-        ds = dataset(s); ev = arrivals(ds); _, eng, _, _ = synthetic(s, 'hidden', .3, 1); incident = state(s)
+        ds = dataset(s); ev = arrivals(ds); _, eng, _, _ = run(ds); incident = state(s)
         st.subheader(ds.meta['title'])
         st.write(f"{incident['status']} · First recorded event: {ev.iloc[0]['when']} · {len(eng.ctx.affected)} affected entities")
         st.caption('Affected count is based on the complete incident data. Severity is not recorded in the dataset.')
         if st.button('Open incident', key='open_'+s, type='primary'):
+            st.session_state.pop('real_selection', None)
             st.session_state['selected_incident'] = s
             st.switch_page('pages/investigation.py')
         st.divider()
     with st.expander('Presenter settings'):
         st.session_state['presenter_active'] = st.toggle('Presenter controls', value=st.session_state.get('presenter_active', False), key='presenter')
+        if st.session_state['presenter_active']:
+            st.radio('Scenario variant', ['hidden', 'obvious'], key='variant', horizontal=True)
+            st.slider('Noise level', 0.0, 1.0, .3, .1, key='noise')
+            st.number_input('Seed', 0, 999, 1, key='seed')
 
 def map_view(ds, eng, rnd, cutoff):
     st.subheader('Who and where is affected?')
@@ -99,10 +121,15 @@ def map_view(ds, eng, rnd, cutoff):
             st.dataframe(selected_rows[['line_id','dslam','card']], hide_index=True, width='stretch')
 
 def investigation():
+    if st.session_state.get('real_selection'):
+        from drhouse.app.real_views import render
+        return render(*st.session_state['real_selection'])
     s = st.session_state.get('selected_incident', SCENARIOS[0]); ds = dataset(s); ev = arrivals(ds); incident = state(s)
     incident['clock'] = min(incident['clock'],len(ev)-1)
     st.title(ds.meta['title'])
     st.write(f"{incident['status']} · {ds.meta['symptom_summary']}")
+    if st.session_state.get('presenter_active') and ds.truth and st.toggle('Reveal ground truth'):
+        st.info(ds.truth.get('explanation', str(ds.truth)))
     if st.button('Back to incident queue'):
         st.switch_page('pages/cases.py')
     if incident['status'] == 'New' and st.button('Acknowledge incident', type='primary'):
@@ -139,6 +166,15 @@ def investigation():
         return
     incident['round']=min(incident['round'],len(inv.rounds)-1); rnd=inv.rounds[incident['round']]
     st.caption(f"Analysis round {incident['round']} of {len(inv.rounds)-1} · Sources consulted: {', '.join(source_name(sliced,x) for x in rnd.sources)}")
+    @st.fragment(run_every='1s' if incident.get('round_playing') else None)
+    def round_replay():
+        if st.button('Pause evidence rounds' if incident.get('round_playing') else 'Play evidence rounds', disabled=incident['round'] >= len(inv.rounds)-1):
+            incident['round_playing'] = not incident.get('round_playing', False); incident['round_tick'] = time.monotonic(); st.rerun()
+        if incident.get('round_playing') and time.monotonic()-incident.get('round_tick', 0) >= 1:
+            incident['round_tick'] = time.monotonic(); incident['round'] = min(incident['round']+1, len(inv.rounds)-1)
+            incident['round_playing'] = incident['round'] < len(inv.rounds)-1
+            log(incident, cutoff, 'Engine', 'Advanced evidence round'); st.rerun()
+    round_replay()
     cols=st.columns(len(STEPS))
     for i, name in enumerate(STEPS):
         if cols[i].button(name, key='step_'+str(i), type='primary' if st.session_state.get('step',0)==i else 'secondary'):
@@ -172,6 +208,7 @@ def investigation():
                                 for table in sliced.sources[source].tables:
                                     if table in sliced.tables:
                                         st.write(table); st.dataframe(sliced.tables[table].head(100), hide_index=True, width='stretch')
+        timeline_view(sliced, eng, inv, rnd.sources)
         map_view(sliced,eng,rnd,cutoff)
     elif step==3:
         st.header('How have the suspects changed?')
@@ -209,6 +246,8 @@ def investigation():
                 st.write('**Data to collect**')
                 for m in rep['missing_data']: st.write(f"- {m.get('title',m.get('source',''))}: {m.get('why','')}")
                 if not rep['missing_data']: st.write('Review the status reasons and collect evidence that distinguishes the remaining explanations.')
+                report=markdown_report(sliced,rep)+'\n## Activity log\n'+ '\n'.join(f"- {x['Time']} · {x['Who']} · {x['What']}" for x in incident['log'])+'\n\nData is synthetic.\n'
+                st.download_button('Download incident report', report, file_name='incident.md')
     if incident['status']=='Work order issued':
         feedback=st.text_area('Technician feedback: what was really found?',value=incident['feedback'])
         if st.button('Close incident',disabled=not feedback.strip()):
@@ -218,8 +257,12 @@ def investigation():
         st.write(f"**What should I check next?** Consult {source_name(sliced,rnd.next_source)}. Reason: it is the engine’s best available test for separating the remaining explanations.")
         if st.button('Consult next source', type='primary'):
             incident['round']+=1; log(incident,cutoff,'Engine','Consulted '+source_name(sliced,rnd.next_source)); st.rerun()
+    if incident['round'] < len(inv.rounds)-1 and st.button('Jump to conclusion'):
+        incident['round']=len(inv.rounds)-1; log(incident,cutoff,'Engine','Consulted remaining sources'); st.rerun()
     if incident['round']>0 and st.button('Previous evidence round'):
         incident['round']-=1; st.rerun()
+    with st.expander('What if a source is unavailable?'):
+        comparison(sliced, eng, inv, rep, s)
     with st.expander('Activity log'):
         if incident['log']: st.dataframe(pd.DataFrame(incident['log']),hide_index=True,width='stretch')
         else: st.write('No actions recorded yet.')
@@ -242,5 +285,21 @@ def proof():
     for title,file in [('Scenario benchmark','benchmark.csv'),('Incident benchmark','rcaeval_results.csv'),('Alarm benchmark','huawei_results.csv')]:
         st.subheader(title)
         path=root/'data'/file
-        if path.exists(): st.dataframe(pd.read_csv(path),hide_index=True,width='stretch')
+        if path.exists():
+            data = pd.read_csv(path)
+            if file == 'rcaeval_results.csv':
+                cols = ['ac1', 'ac3', 'fault1', 'first_ac1', 'maxz_ac1']
+                scores = data.groupby('system')[cols].mean(); scores.loc['Overall'] = data[cols].mean()
+                st.dataframe(scores.reset_index().style.format({c:'{:.1%}' for c in cols}), hide_index=True, width='stretch')
+                st.caption('AC@1 and AC@3 measure service ranking; Fault@1 requires the exact fault. Baselines use the first impression and largest anomaly.')
+            elif file == 'huawei_results.csv':
+                cols = ['top1', 'top3', 'loudest', 'random']
+                scores = data.groupby('net')[cols].mean(); scores.loc['Overall'] = data[cols].mean()
+                st.dataframe(scores.reset_index().style.format({c:'{:.1%}' for c in cols}), hide_index=True, width='stretch')
+                st.caption('Loudest is the most frequent alarm baseline.')
+            else:
+                cols = [c for c in data if c.startswith('ok_')]
+                if cols and not st.session_state.get('presenter_active'):
+                    st.dataframe(pd.DataFrame([data[cols].mean()]), hide_index=True, width='stretch')
+                else: st.dataframe(data, hide_index=True, width='stretch')
         else: st.write('No local results available.')
