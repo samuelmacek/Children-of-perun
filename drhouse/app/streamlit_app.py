@@ -21,63 +21,42 @@ from drhouse.data.rcaeval import list_cases, load_case, service_ranking
 
 st.set_page_config(page_title="Dr. House - root cause engine", page_icon="🩺", layout="wide")
 
-OBVIOUS_COLOR = "#e5484d"
-HIDDEN_COLOR = "#30a46c"
-OTHER_COLOR = "#8b8d98"
-INVESTIGATION_TAB = "🔎 Investigation"
-VERDICT_TAB = "🧾 Verdict & evidence chain"
+OBVIOUS_COLOR = "#414141"
+HIDDEN_COLOR = "#E20074"
+OTHER_COLOR = "#767676"
+INVESTIGATION_TAB = "Investigation"
+VERDICT_TAB = "Conclusion & evidence"
 TAB_KEY = "case_tab"
 
-st.markdown("""
-<style>
-    .case-result, .house-bubble, .fact, .evidence-steps li {
-        --line: #344457;
-        background: #182431;
-        color: #edf3f8;
-        border: 1px solid var(--line);
-        border-radius: .6rem;
-        padding: 1rem;
-        overflow-wrap: anywhere;
-    }
-    .case-result { min-height: 7.5rem; border-left: .3rem solid var(--accent); }
-    .case-result.first { --accent: #ff9a9a; background: #381f27; }
-    .case-result.final { --accent: #91e2b3; background: #173329; }
-    .case-result span { display: block; color: var(--accent); font-size: .85rem; }
-    .case-result strong { display: block; margin-top: .25rem; font-size: clamp(1.2rem, 2vw, 1.7rem); line-height: 1.22; }
-    .case-result small { display: block; margin-top: .45rem; color: #c5d2df; }
-    .house-chat { display: flex; align-items: start; gap: .7rem; }
-    .house-avatar { flex: none; background: #223447; border-radius: 50%; padding: .45rem .55rem; }
-    .house-bubble { flex: 1; min-width: 0; position: relative; }
-    .house-bubble::before {
-        content: ""; position: absolute; top: .85rem; left: -.33rem;
-        width: .6rem; height: .6rem; transform: rotate(45deg);
-        background: inherit; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line);
-    }
-    .house-bubble p { margin: .35rem 0 0; }
-    .house-bubble ul { list-style: none; margin: 0; padding: 0; }
-    .house-bubble li { border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .65rem; }
-    .chip { display: inline-block; padding: .1rem .5rem; border-radius: 1rem;
-            font-size: .76rem; font-weight: 700; color: #edf3f8; background: #3a4859; }
-    .chip.bias { color: #ffdfa7; background: #513817; }
-    .chip.contradiction, .chip.no { color: #ffc1c1; background: #562c35; }
-    .chip.rival { color: #e3d5ff; background: #433365; }
-    .chip.untested { color: #bde6ff; background: #23455a; }
-    .chip.yes, .chip.accepted { color: #a8ebc7; background: #214d3a; }
-    .fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
-    .fact-head { display: flex; align-items: start; justify-content: space-between; gap: .7rem; }
-    .fact p { margin: .5rem 0; color: #c5d2df; }
-    .fact small { color: #c5d2df; }
-    .fact progress { display: block; width: 100%; height: .45rem; margin-top: .25rem; accent-color: #8ecdf1; }
-    .evidence-steps { display: flex; gap: 1.5rem; list-style: none; margin: 0; padding: 0; }
-    .evidence-steps li { flex: 1; min-width: 0; position: relative; font-weight: 600; }
-    .evidence-steps li + li::before { content: "→"; position: absolute; left: -1.25rem; top: 50%;
-                                      transform: translateY(-50%); color: #6e8ca5; }
-    @media (max-width: 950px) {
-        .evidence-steps { flex-direction: column; }
-        .evidence-steps li + li::before { content: "↓"; left: 1rem; top: -1.5rem; transform: none; }
-    }
-</style>
-""", unsafe_allow_html=True)
+st.markdown("""<style>
+.block-container {padding-top: 2rem; max-width: 1400px;}
+.story-focus {border-left: 4px solid #E20074; padding: .2rem 0 .2rem 1rem; margin: 1rem 0; overflow-wrap: anywhere;}
+.story-focus.pending {border-left-color: #946000;}
+.story-focus.diagnosed {border-left-color: #167344;}
+.story-focus .label {font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #494949;}
+.story-focus .headline {font-size: 1.6rem; font-weight: 700; line-height: 1.2; color: #171717; margin: .25rem 0;}
+.stepper {display: flex; gap: 0; margin: 1.2rem 0; overflow-x: auto;}
+.step {flex: 1; min-width: 4.5rem; border-top: 3px solid #d5d5d5; padding: .45rem .5rem 0 0; color: #555; font-size: .85rem;}
+.step.active {border-color: #E20074; color: #171717; font-weight: 700;}
+.step.done {border-color: #767676;}
+</style>""", unsafe_allow_html=True)
+
+
+def focus(label, headline, detail="", kind=""):
+    st.markdown(f'<div class="story-focus {kind}"><div class="label">{escape(str(label))}</div>'
+                f'<div class="headline">{escape(str(headline))}</div>'
+                f'<div>{escape(str(detail))}</div></div>', unsafe_allow_html=True)
+
+
+def source_title(ds, source):
+    return ds.sources[source].title if source in ds.sources else str(source or "Initial sources")
+
+
+def fact(measured):
+    answer = "Unverified" if measured.result.value is None else ("Yes" if measured.result.value else "No")
+    st.write(f"**{measured.question}** · {answer}")
+    st.write(measured.result.evidence)
+    st.caption(f"Source: {', '.join(source_title(ds, s) for s in measured.sources)} · Measurement confidence: {measured.c:.0%}")
 
 
 @st.cache_resource(show_spinner="Collecting the case file...")
@@ -106,10 +85,12 @@ def real_case_label(case: str) -> str:
 
 # ------------------------------------------------------------------ sidebar
 with st.sidebar:
-    st.title("🩺 Dr. House")
-    st.caption("Finds the hidden root cause when the first explanation looks obvious.")
+    st.title("Dr. House")
+    st.caption("Investigation Room · Incident analysis")
     data_mode = st.radio("Data", ["Synthetic telco scenarios", "Real incidents (RCAEval)"])
     real = data_mode == "Real incidents (RCAEval)"
+    presenter = st.checkbox("Presenter mode", value=False)
+    show_truth = False
     if real:
         cases = list_cases()
         if not cases:
@@ -119,139 +100,118 @@ with st.sidebar:
         key = f"round::rcaeval:{case}"
     else:
         scenario = st.selectbox("Case", list(GENERATORS), format_func=lambda s: SCENARIO_TITLES.get(s, s))
-        mode = st.radio("Ground truth (for demo)", ["hidden", "obvious"], horizontal=True,
-                        help="hidden = the real cause is non-obvious; obvious = control case where the first impression is right.")
+        mode = "hidden"
+        if presenter:
+            mode = st.radio("Scenario variant (ground truth)", ["hidden", "obvious"], horizontal=True)
         noise = st.slider("Noise level", 0.0, 1.0, 0.3, 0.1, help="Unrelated tickets, missing data, duplicates, red-herring alarms.")
         seed = st.number_input("Seed", 0, 999, 1)
         key = f"round::{scenario}:{mode}:{noise}:{seed}"
-    show_truth = st.toggle("Reveal ground truth", key=f"{key}:truth")
+    if presenter:
+        show_truth = st.toggle("Reveal ground truth", key=f"{key}:truth")
 
 ds, eng, inv, rep = run_real_case(case) if real else run_case(scenario, mode, float(noise), int(seed))
 last_round = len(inv.rounds) - 1
-reveal_key = f"{key}:revealed"
 r_idx = min(st.session_state.get(key, 0), last_round)
-revealed = r_idx == last_round or st.session_state.get(reveal_key, False)
 rnd = inv.rounds[r_idx]
+revealed = r_idx == last_round
 service_ranks = service_ranking(rnd.posterior, eng.hyps)[:5] if real else []
 
 
 def go_to_round(index: int, open_verdict: bool = False) -> None:
-    st.session_state[key] = index
-    if index == last_round:
-        st.session_state[reveal_key] = True
+    st.session_state[key] = max(0, min(index, last_round))
     if open_verdict:
         st.session_state[TAB_KEY] = VERDICT_TAB
 
 
-st.title(ds.meta.get("title", ds.scenario))
+st.title("Investigation Room")
+st.caption(ds.meta.get("title", ds.scenario))
+st.subheader("The symptom")
 st.write(ds.meta.get("symptom_summary", ""))
-first_card, verdict_card = st.columns(2, vertical_alignment="top" if revealed else "center")
-with first_card:
-    st.markdown(
-        f'<div class="case-result first"><span>First impression</span>'
-        f'<strong>{escape(rep["first_impression_name"])}</strong></div>',
-        unsafe_allow_html=True,
-    )
-with verdict_card:
-    if revealed:
-        outcome = "First impression overturned" if rep["overturned"] else "First impression confirmed"
-        st.markdown(
-            f'<div class="case-result final"><span>Dr. House verdict</span>'
-            f'<strong>{escape(rep["verdict_name"])}</strong>'
-            f'<small>{rep["confidence"]:.0%} posterior confidence · {outcome}</small></div>',
-            unsafe_allow_html=True,
-        )
+st.markdown(f"**First impression** · {rep['first_impression_name']}")
+if revealed:
+    if rep["status"] == "DIAGNOSED":
+        focus("Diagnosed conclusion", rep["verdict_name"], f"Final score {rep['confidence']:.0%}", "diagnosed")
     else:
-        st.button("Jump to verdict", on_click=go_to_round, args=(last_round, True))
+        focus("Undetermined · leading suspect", rep["verdict_name"], f"Final score {rep['confidence']:.0%} · Cause not established", "pending")
+else:
+    st.caption("Investigation in progress · follow the evidence to the conclusion.")
 
-if service_ranks:
-    st.caption("Service ranking")
-    for col, (service, probability) in zip(st.columns(len(service_ranks)), service_ranks):
-        col.progress(probability, text=f"{service} · {probability:.1%}")
-if real and show_truth:
-    st.info(ds.truth["explanation"])
+nav1, nav2, nav3 = st.columns([1, 1, 2])
+with nav1:
+    st.button("← Previous", disabled=r_idx == 0, on_click=go_to_round, args=(r_idx - 1,), width="stretch")
+with nav2:
+    st.button("Next round →", type="primary", disabled=r_idx == last_round, on_click=go_to_round, args=(r_idx + 1,), width="stretch")
+with nav3:
+    st.button("Jump to conclusion", disabled=revealed, on_click=go_to_round, args=(last_round, True))
+steps = "".join(f'<div class="step {"active" if i == r_idx else "done" if i < r_idx else ""}">'
+                f'{"● " if i == r_idx else ""}{"Start" if i == 0 else f"Round {i}"}</div>'
+                for i in range(last_round + 1))
+st.markdown(f'<div class="stepper" aria-label="Investigation rounds">{steps}</div>', unsafe_allow_html=True)
+st.caption(f"Round {r_idx} of {last_round} · " + (f"New source: {source_title(ds, rnd.added_source)}" if rnd.added_source else "Initial sources"))
 
 tab_inv, tab_verdict, tab_data, tab_bench = st.tabs(
-    [INVESTIGATION_TAB, VERDICT_TAB, "📚 Data & noise", "📊 Benchmark"],
-    key=TAB_KEY, on_change="rerun",
+    [INVESTIGATION_TAB, VERDICT_TAB, "Data & noise", "Benchmark"], key=TAB_KEY, on_change="rerun",
 )
-
-
-def hyp_color(h: str) -> str:
-    if eng.hyps[h].get("obvious"):
-        return OBVIOUS_COLOR
-    return HIDDEN_COLOR if revealed and h == rep["verdict"] else OTHER_COLOR
-
 
 # ------------------------------------------------------------------ investigation
 with tab_inv:
-    with st.container(horizontal=True):
-        st.button("◀ Previous", disabled=r_idx == 0, on_click=go_to_round, args=(r_idx - 1,))
-        st.button("Next test ▶", type="primary", disabled=r_idx == last_round,
-                  on_click=go_to_round, args=(r_idx + 1,))
-    sources = ", ".join(ds.sources[s].title for s in rnd.sources)
-    st.progress((r_idx + 1) / (last_round + 1), text=f"Round {r_idx} of {last_round} · Data used: {sources}")
+    changes = []
+    for i in range(1, r_idx + 1):
+        old = max(inv.rounds[i - 1].posterior, key=inv.rounds[i - 1].posterior.get)
+        new = max(inv.rounds[i].posterior, key=inv.rounds[i].posterior.get)
+        if old != new:
+            changes.append((i, old, new))
+    for i, old, new in changes:
+        label = "First impression overtaken" if old == rep["first_impression"] else "Lead changed"
+        focus(f"{label} · round {i}", f"{eng.hyps[old]['name']} → {eng.hyps[new]['name']}",
+              f"After {source_title(ds, inv.rounds[i].added_source)} arrived.")
+        with st.expander(f"Evidence arriving when the lead changed · round {i}"):
+            for obs in inv.rounds[i].new_obs:
+                if obs in inv.measured:
+                    fact(inv.measured[obs])
 
-    st.subheader("Facts established this round" if r_idx else "Facts from the initial data")
-    facts = []
-    for o in rnd.new_obs:
-        m = inv.measured[o]
-        answer = "Untested" if m.result.value is None else ("YES" if m.result.value else "NO")
-        facts.append(
-            f'<article class="fact"><div class="fact-head"><strong>{escape(m.question)}</strong>'
-            f'<span class="chip {answer.lower()}">{answer}</span></div>'
-            f'<p>{escape(m.result.evidence)}</p><small>Confidence {m.c:.0%}</small>'
-            f'<progress max="1" value="{m.c}" aria-label="Confidence"></progress></article>'
-        )
-    if facts:
-        st.markdown(f'<div class="fact-grid">{"".join(facts)}</div>', unsafe_allow_html=True)
+    st.subheader("Evidence arriving in this round")
+    if rnd.new_obs:
+        for obs in rnd.new_obs:
+            if obs in inv.measured:
+                fact(inv.measured[obs])
     else:
-        st.caption("This round added no observations.")
-
-    left, right = st.columns([3, 2])
-    with left:
-        st.subheader("Differential diagnosis")
-        played_rounds = inv.rounds[:r_idx + 1]
-        traj = pd.DataFrame([r.posterior for r in played_rounds])
-        fig = go.Figure()
-        for h in eng.hyps:
-            fig.add_trace(go.Scatter(
-                x=list(range(len(traj))), y=traj[h], mode="lines+markers", name=eng.hyps[h]["name"],
-                line=dict(color=hyp_color(h), width=3 if h == rep["first_impression"] or
-                          (revealed and h == rep["verdict"]) else 1.5,
-                          dash="dash" if eng.hyps[h].get("obvious") else "solid"),
-            ))
-        fig.update_layout(height=340, margin=dict(l=10, r=10, t=10, b=10), yaxis=dict(range=[0, 1], tickformat=".0%", title="posterior"),
-                          xaxis=dict(tickmode="array", tickvals=list(range(len(played_rounds))),
-                                     ticktext=["Start"] + [ds.sources[r.added_source].title.split(" (")[0] for r in played_rounds[1:]],
-                                     range=[-0.2, last_round + 0.2]),
-                          legend=dict(orientation="h", y=-0.25))
-        st.plotly_chart(fig, width="stretch")
-        st.caption("Dashed red lines mark the obvious explanations.")
-
-        ranking = sorted(rnd.posterior.items(), key=lambda x: -x[1])
-        for h, p in ranking:
-            tag = " · obvious" if eng.hyps[h].get("obvious") else ""
-            st.progress(p, text=f"{eng.hyps[h]['name']}{tag} - {p:.0%}")
-
-    with right:
-        crit = rnd.critique
-        status = '<span class="chip accepted">Accepts the lead</span>' if crit["accept"] else ""
-        points = "".join(
-            f'<li><span class="chip {escape(p["kind"])}">{escape(p["kind"].title())}</span>'
-            f'<p>{escape(p["text"])}</p></li>' for p in crit["points"]
-        )
-        st.markdown(
-            '<div class="house-chat"><span class="house-avatar" aria-hidden="true">🩺</span>'
-            f'<div class="house-bubble"><strong>Dr. House</strong> {status}'
-            f'<p>{escape(crit["verdict"])}</p><ul>{points}</ul></div></div>',
-            unsafe_allow_html=True,
-        )
-        if rnd.next_source:
-            st.info(f"**Next test:** {ds.sources[rnd.next_source].title} "
-                    f"(expected information gain {rnd.eig[rnd.next_source]:.2f} bits)")
-            with st.expander("Why this data next? (information gain of every source)"):
-                st.bar_chart(pd.Series({ds.sources[s].title: v for s, v in rnd.eig.items()}, name="bits"))
+        st.caption("No new observations in this round.")
+    leader = max(rnd.posterior, key=rnd.posterior.get)
+    st.subheader("How the leads compare")
+    st.write(f"**Current leader: {eng.hyps[leader]['name']}** · score {rnd.posterior[leader]:.0%}")
+    fig = go.Figure()
+    for h, hyp in eng.hyps.items():
+        is_first = h == rep["first_impression"]
+        is_leader = h == leader and not is_first
+        fig.add_trace(go.Scatter(x=list(range(r_idx + 1)), y=[r.posterior.get(h, 0) for r in inv.rounds[:r_idx + 1]],
+                                 name=hyp["name"], mode="lines+markers",
+                                 line=dict(color=OBVIOUS_COLOR if is_first else HIDDEN_COLOR if is_leader else OTHER_COLOR,
+                                           width=3 if is_first or is_leader else 1.5, dash="dash" if is_first else "solid")))
+    fig.update_layout(height=320, margin=dict(l=10, r=10, t=10, b=10),
+                      paper_bgcolor="white", plot_bgcolor="white", font_color="#222222",
+                      yaxis=dict(title="Score", range=[0, 1], tickformat=".0%", gridcolor="#e5e5e5"),
+                      xaxis=dict(title="Round", dtick=1, range=[-0.1, max(last_round, 1) + 0.1], gridcolor="#eeeeee"),
+                      legend=dict(orientation="h", y=-0.3))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Scores compare hypotheses; they are not calibrated probabilities. Dark dashed line: first impression. Magenta: current leader when different.")
+    with st.expander("All hypothesis scores"):
+        for h, score in sorted(rnd.posterior.items(), key=lambda item: -item[1]):
+            st.write(f"{eng.hyps[h]['name']} · score {score:.0%}")
+        if service_ranks:
+            st.write("**Service ranking**")
+            for service, score in service_ranks:
+                st.write(f"{service} · score {score:.1%}")
+    st.subheader("The critic")
+    st.write(rnd.critique.get("verdict", ""))
+    with st.expander("All critic points"):
+        for point in rnd.critique.get("points", []):
+            st.write(f"**{point.get('kind', 'objection').title()}** · {point.get('text', '')}")
+    if rnd.next_source:
+        st.write(f"**Next test:** {source_title(ds, rnd.next_source)} · expected information gain {rnd.eig.get(rnd.next_source, 0):.2f} bits")
+        with st.expander("Compare candidate sources"):
+            for source, gain in sorted(rnd.eig.items(), key=lambda item: -item[1]):
+                st.write(f"{source_title(ds, source)} · {gain:.2f} bits")
 
 # ------------------------------------------------------------------ verdict
 def render_llm_panel() -> None:
@@ -263,7 +223,7 @@ def render_llm_panel() -> None:
         return
     lk = f"{key}:llm"
     store = st.session_state.setdefault(lk, {})
-    with st.container(border=True):
+    with st.container():
         st.markdown(f"**🤖 LLM layer** · model `{llm.model()}` on PERUN · uses only facts the engine established")
         c1, c2, c3 = st.columns([2, 2, 1])
         lang = c3.selectbox("Language", ["English", "Slovak"], label_visibility="collapsed", key=f"{lk}:lang")
@@ -281,67 +241,64 @@ def render_llm_panel() -> None:
 
 
 def render_verdict() -> None:
-    st.subheader("Why not the obvious explanation?")
-    if not rep["overturned"]:
-        st.success(f"Testing confirmed **{rep['first_impression_name']}** as the strongest explanation.")
-    for rj in sorted(rep["rejected"], key=lambda r: r["id"] != rep["first_impression"]):
-        is_first = rj["id"] == rep["first_impression"]
-        if not is_first and not rj["killers"] and rj["posterior"] > 0.05:
-            continue
-        tag = " (first impression)" if is_first else " (obvious)" if rj["obvious"] else ""
-        with st.expander(f"{rj['name']}{tag} · Peak {rj['peak']:.0%} → {rj['posterior']:.1%}",
-                         expanded=is_first or rj["obvious"]):
-            if not rj["killers"]:
-                st.write("The combined evidence gave this explanation a lower posterior than the verdict.")
+    diagnosed = rep["status"] == "DIAGNOSED"
+    if diagnosed:
+        st.subheader("Conclusion and causal chain")
+        st.write(" → ".join(rep["chain"]))
+        st.write(f"**Mechanism:** {rep['mechanism']}")
+        st.write(f"**Recommended action:** {rep['action']}")
+    else:
+        st.subheader("Why the cause is undetermined")
+        st.write("The leading suspect is a working hypothesis; the cause has not been established.")
+        for reason in rep["status_reasons"]:
+            st.write(f"• {reason}")
+        st.markdown("**Missing data**")
+        if rep["missing_data"]:
+            for item in rep["missing_data"]:
+                st.write(f"• **{item.get('title') or item.get('source', '')}** — {item.get('why', '')}")
+        else:
+            st.write("No specific missing source was identified. Review the critic's objections and untested observations.")
+        with st.expander("Candidate causal chain · unconfirmed"):
+            st.write(" → ".join(rep["chain"]))
+    if presenter and show_truth and ds.truth:
+        if real:
+            st.info(f"Ground truth: {ds.truth.get('explanation', '')}")
+        else:
+            truth_id = ds.truth.get("cause")
+            st.info(f"Ground truth: {eng.hyps.get(truth_id, {}).get('name', truth_id)} · {ds.truth.get('explanation', '')}")
+    with st.expander("Why the other explanations scored lower"):
+        for rj in rep["rejected"]:
+            st.write(f"**{rj['name']}** · peak score {rj['peak']:.0%} → final score {rj['posterior']:.1%}")
             for k in rj["killers"]:
-                st.markdown(f"- expected **{k['expected']}** for *{k['question']}*, data says **{k['answer']}**: {k['evidence']}")
-
-    st.subheader("Evidence chain")
-    if rep["chain"]:
-        steps = "".join(f"<li>{escape(step)}</li>" for step in rep["chain"])
-        st.markdown(f'<ol class="evidence-steps" role="list">{steps}</ol>', unsafe_allow_html=True)
-    st.markdown(f"**Mechanism:** {rep['mechanism']}")
-    st.markdown(f"**Recommended action:** {rep['action']}")
-    if not real and show_truth and ds.truth:
-        ok = ds.truth["cause"] == rep["verdict"]
-        (st.success if ok else st.error)(f"Ground truth: **{eng.hyps[ds.truth['cause']]['name']}** - {'correct' if ok else 'wrong'}. "
-                                         f"{ds.truth.get('explanation', '')}")
-
-    render_llm_panel()
-
-    if rep["support"]:
-        st.markdown("**Evidence supporting the verdict**")
-        for s in rep["support"]:
-            st.markdown(f"✅ **{s['question']}** → {s['answer']}  \n{s['evidence']}  \n*Weight of evidence {s['llr']:+.2f}*")
-    if rep["against"]:
-        st.markdown("**Evidence against the verdict**")
-        for s in rep["against"]:
-            st.markdown(f"⚠️ {s['question']} → {s['answer']} - {s['evidence']} *({s['llr']:+.2f})*")
-
-    st.subheader("Evidence matrix")
-    hypotheses = list(eng.hyps)
-    rows = evidence_matrix(eng, inv)
-    if real:
-        posterior = inv.final.posterior
-        hypotheses = sorted(posterior, key=posterior.get, reverse=True)[:8]
-        rows = [row for row in rows if row["answer"] in {"YES", "NO"}]
-    mx = pd.DataFrame(rows, columns=["question", "answer", *hypotheses])
-    cell_styles = {
-        "✅": "background-color: #214d3a; color: #d2f8e3",
-        "❌": "background-color: #562c35; color: #ffd7d7",
-        "·": "background-color: #394654; color: #e7edf3",
-    }
-    styled = mx.style.map(lambda value: cell_styles.get(value, ""), subset=hypotheses)
-    st.dataframe(styled, width="stretch", hide_index=True,
-                 column_config={h: eng.hyps[h]["name"] for h in hypotheses})
-    st.caption("✅ Supports, ❌ Contradicts, · Neutral" + ("" if real else ", ∅ Untested"))
+                st.write(f"Expected {k['expected']} for {k['question']}; observed {k['answer']}: {k['evidence']}")
+    with st.expander("Supporting and opposing evidence"):
+        for heading, items in (("For the leader", rep["support"]), ("Against the leader", rep["against"])):
+            st.markdown(f"**{heading}**")
+            if not items:
+                st.caption("None established.")
+            for item in items:
+                st.write(f"{item['question']} → {item['answer']} · {item['evidence']} (evidence weight {item['llr']:+.2f})")
+    with st.expander("Evidence matrix"):
+        hypotheses = list(eng.hyps)
+        rows = evidence_matrix(eng, inv)
+        if real:
+            posterior = inv.final.posterior
+            hypotheses = sorted(posterior, key=posterior.get, reverse=True)[:8]
+            rows = [row for row in rows if row["answer"] in {"YES", "NO"}]
+        mx = pd.DataFrame(rows, columns=["question", "answer", *hypotheses])
+        mx = mx.replace({"✅": "Supports", "❌": "Contradicts", "·": "Neutral", "∅": "Untested"})
+        st.dataframe(mx, width="stretch", hide_index=True,
+                     column_config={h: eng.hyps[h]["name"] for h in hypotheses})
+        st.caption("Each cell describes the evidence for that hypothesis.")
+    with st.expander("Optional LLM voice-over"):
+        render_llm_panel()
 
 
 with tab_verdict:
     if revealed:
         render_verdict()
     else:
-        st.info("Finish the investigation or select Jump to verdict to reveal the evidence chain.")
+        st.info("Finish the investigation or select Jump to conclusion to reveal the evidence chain.")
 
 
 # ------------------------------------------------------------------ data
