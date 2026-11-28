@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from web.api import investigate_situation, situation_list, markdown
+from web.data import explore
 
 STATIC = (Path(__file__).parent / 'static').resolve()
 
@@ -24,6 +25,21 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.path == '/api/situations':
                 body = json.dumps(situation_list(), ensure_ascii=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path in ('/api/data', '/api/analyst'):
+                q = parse_qs(url.query, keep_blank_values=True)
+                get = lambda key, default='': q.get(key, [default])[0]
+                identifier = get('situation', 'a7')
+                disabled = q.get('disabled', []) if 'configured' in q or 'disabled' in q else None
+                if url.path == '/api/data':
+                    data = explore(identifier, get('step', '0'), disabled, get('table') or None,
+                                   get('search'), get('column'), get('value'), get('sort'),
+                                   get('direction'), get('page', '0'), get('before') == '1')
+                else:
+                    state = investigate_situation(identifier, get('step', '0'), disabled)
+                    if get('before') == '1' or any(not s['consulted'] or not s['enabled'] for s in state['sources']):
+                        raise ValueError('Sources unavailable')
+                    data = json.loads((Path(__file__).parent / 'analyst.json').read_text())[identifier]
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             elif url.path in ('/api/investigate', '/api/report'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)

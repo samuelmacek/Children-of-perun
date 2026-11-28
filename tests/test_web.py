@@ -177,3 +177,55 @@ if(!elements.slovakia.children.length||!elements.map.children.length||!elements.
 '''
     result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_data_exploration_source_gate_and_filtering():
+    from web.data import explore
+    listing = explore('a7', before=True)['tables']
+    assert listing and not any(t['available'] for t in listing)
+    with pytest.raises(ValueError):
+        explore('a7', before=True, table=listing[0]['id'])
+    listing = explore('a7', 0)['tables']
+    locked = next(t for t in listing if not t['available'])
+    with pytest.raises(ValueError):
+        explore('a7', 0, table=locked['id'])
+    data = explore('a7', 0, table='inventory')
+    assert data['total'] > 25 and len(data['rows']) == 25
+    choice = data['choices']['street'][0]
+    filtered = explore('a7', 0, table='inventory', column='street', value=choice['value'])
+    assert filtered['total'] == choice['count']
+    assert all(r['street'] == choice['value'] for r in filtered['rows'])
+    assert 'street' in filtered['shares']
+    assert not any(x in json.dumps(data).lower() for x in ('truth', 'variant', 'verdict'))
+
+
+def test_analyst_validation_is_reproducible_and_ids_match():
+    from web.validate_analyst import validate
+    from web.api import SITUATIONS
+    raw = json.loads(Path('_reference/analyst_raw.json').read_text())
+    stored = json.loads(Path('web/analyst.json').read_text())
+    assert set(raw) == set(SITUATIONS) == set(stored)
+    assert validate(raw) == stored
+    assert sum(x['dropped'] for x in stored.values()) > 0
+    with pytest.raises(ValueError):
+        validate({'wrong': {}})
+
+
+def test_data_module_fake_dom():
+    import subprocess
+    from web.data import explore
+    payload = json.dumps(explore('a7', 0, table='inventory'))
+    script = r'''
+const fs=require('fs'),vm=require('vm');
+class E {constructor(t){this.tagName=t;this.children=[];this.style={};this.attributes={}} append(...v){this.children.push(...v)} replaceChildren(...v){this.children=[...v]} setAttribute(k,v){this.attributes[k]=v}}
+global.window=global;global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
+vm.runInThisContext(fs.readFileSync('web/static/data.js','utf8'));
+const data=JSON.parse(fs.readFileSync(0,'utf8'));const root=new E('div');let pinned;
+const module=DrData.create(root,()=>new URLSearchParams(),x=>pinned=x);module.state.data=data;module.state.table='inventory';module.render();
+if(!root.children.length)throw Error('No content');
+const pin=root.children.find(x=>x.textContent==='Pripnúť aktuálny pohľad');pin.onclick();
+if(pinned.total!==data.total||!Array.isArray(pinned.daily))throw Error('Missing snapshot');
+DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if(root.children.length<2)throw Error('Missing comparison');
+'''
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
