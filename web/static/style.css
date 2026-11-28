@@ -196,3 +196,12 @@ body .site-header nav button{font-size:11px}
 .ticket-row .primary,.ticket-form .primary{width:100%;justify-content:center}
 .external-section .ticket-row>*{flex:1 1 100%}
 }
+.infra-mast{fill:#8f004a;stroke:#ffffff;stroke-width:1.5}
+.infra-power{fill:#956000;stroke:#ffffff;stroke-width:1.5}
+.infra-line{stroke:#956000;stroke-width:2;stroke-dasharray:6 4}
+.infra-key{display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px}
+.infra-key.mast{background:#8f004a;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.infra-key.substation{background:#956000}
+.infra-key.line{height:3px;vertical-align:3px;background:#956000}
+.external-ticket .external-grid{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.external-ticket input[type=datetime-local]{max-width:260px}

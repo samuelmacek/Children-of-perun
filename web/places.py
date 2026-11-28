@@ -10,7 +10,7 @@ import math
 import os
 import re
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
@@ -25,7 +25,14 @@ ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get('NEXUS_PLACES_CACHE') or ROOT.parent / 'data' / 'places_cache')
 AGENT = {'User-Agent': 'network-diagnostics-demo/1.0'}
 NOMINATIM = 'https://nominatim.openstreetmap.org/search'
+# Public servers are often busy, so a second one is tried before giving up.
+OVERPASS = ('https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter')
+INFRA_RADIUS_M = 3000
 FIELDS = ('id', 'name', 'kind', 'district', 'region', 'lat', 'lon', 'population', 'parent')
+
+
+class BadTime(Exception):
+    """The outage start cannot be used."""
 
 
 class Unavailable(Exception):
@@ -131,10 +138,86 @@ def boundary(identifier):
     return result
 
 
-def weather(identifier, providers=None):
-    """Current external evidence for a place: weather, sun and SHMU warnings (drhouse.external)."""
+def _overpass(query):
+    for attempt, url in enumerate(OVERPASS):
+        try:
+            return _fetch(url, {'data': query}, 45)
+        except Unavailable:
+            if attempt == len(OVERPASS) - 1:
+                raise
+
+
+def _infra_kind(tags):
+    if tags.get('power') in ('substation', 'transformer'):
+        return 'substation'
+    if tags.get('power') == 'line':
+        return 'line'
+    return 'mast'
+
+
+def infrastructure(identifier):
+    """Masts and power equipment mapped in OpenStreetMap nearby. Incomplete, and says nothing about their state."""
     place = get(identifier)
-    context = IncidentContext(f"place-{place['id']}", place['lat'], place['lon'], datetime.now(ZoneInfo('Europe/Bratislava')),
+    cached = CACHE / f"infra-{place['id']}.json"
+    if cached.is_file():
+        return json.loads(cached.read_text(encoding='utf-8'))
+    around = f"(around:{INFRA_RADIUS_M},{place['lat']},{place['lon']})"
+    query = (f'[out:json][timeout:40];(nwr{around}["man_made"="communications_tower"];'
+             f'nwr{around}["man_made"~"^(mast|tower)$"]["tower:type"="communication"];'
+             f'nwr{around}["communication:mobile_phone"="yes"];nwr{around}["power"="substation"];'
+             f'node{around}["power"="transformer"];way{around}["power"="line"];);out geom;')
+    answer = _overpass(query)
+    if answer.get('remark'):  # a server-side timeout returns partial data with a remark
+        raise Unavailable(answer['remark'])
+    points, lines = [], []
+    for element in answer.get('elements', []):
+        tags = element.get('tags', {})
+        kind = _infra_kind(tags)
+        shape = element.get('geometry') or []
+        if kind == 'line':
+            if shape:
+                lines.append([[p['lon'], p['lat']] for p in shape])
+            continue
+        bounds = element.get('bounds')
+        if 'lat' in element:
+            lat, lon = element['lat'], element['lon']
+        elif shape:
+            lat, lon = sum(p['lat'] for p in shape) / len(shape), sum(p['lon'] for p in shape) / len(shape)
+        elif bounds:
+            lat, lon = (bounds['minlat'] + bounds['maxlat']) / 2, (bounds['minlon'] + bounds['maxlon']) / 2
+        else:
+            continue
+        points.append({'kind': kind, 'name': tags.get('name') or tags.get('operator') or '',
+                       'lat': round(lat, 6), 'lon': round(lon, 6),
+                       'distance_m': round(1000 * distance_km(place['lat'], place['lon'], lat, lon))})
+    points.sort(key=lambda p: p['distance_m'])
+    result = {'points': points, 'lines': lines, 'radius_m': INFRA_RADIUS_M,
+              'fetched_at': datetime.now(ZoneInfo('Europe/Bratislava')).isoformat(timespec='seconds'),
+              'attribution': '© prispievatelia OpenStreetMap (ODbL)'}
+    CACHE.mkdir(parents=True, exist_ok=True)
+    temporary = cached.with_suffix('.tmp')
+    temporary.write_text(json.dumps(result, ensure_ascii=False), encoding='utf-8')
+    temporary.replace(cached)
+    return result
+
+
+def incident_time(value):
+    """Parse the outage start typed by the user (local time). Empty means now; the future is refused."""
+    now = datetime.now(ZoneInfo('Europe/Bratislava'))
+    if not value:
+        return now
+    moment = datetime.fromisoformat(value)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=ZoneInfo('Europe/Bratislava'))
+    if moment > now + timedelta(minutes=5) or moment.year < 2000:
+        raise BadTime('Outage start must be in the past')
+    return moment
+
+
+def weather(identifier, providers=None, start=''):
+    """External evidence for a place and time: weather, sun and SHMU warnings (drhouse.external)."""
+    place = get(identifier)
+    context = IncidentContext(f"place-{place['id']}", place['lat'], place['lon'], incident_time(start),
                               location_name=place['name'], location_precision='city_centroid', lookback_hours=24)
     return {key: value.to_dict() for key, value in run_providers(context, providers).items()}
 
@@ -152,7 +235,17 @@ def api(path, params):
         if path == '/api/places/boundary':
             return 200, boundary(get_one('id'))
         if path == '/api/places/weather':
-            return 200, weather(get_one('id'))
+            identifier, start = get_one('id'), get_one('start')
+            get(identifier)
+            try:
+                incident_time(start)
+            except ValueError as exc:
+                raise BadTime(str(exc)) from exc
+            return 200, weather(identifier, start=start)
+        if path == '/api/places/infrastructure':
+            return 200, infrastructure(get_one('id'))
+    except BadTime:
+        return 400, {'error': 'Invalid outage start'}
     except ValueError:
         return 404, {'error': 'Unknown place'}
     except Unavailable:

@@ -206,7 +206,7 @@ function showTicket(id){return draw('ticket-detail',async()=>{
  const names=Object.fromEntries(tasks.map(x=>[x.id,x.title]));
  const form=confirming&&t.links.some(l=>l.task.id===confirming)?await api('GET','/api/tasks/'+confirming):null;
 
- const header=el('div','ticket-header',el('div','',text('span','Ticket #'+t.id,'ticket-id'),text('h2',t.title),t.description?text('p',t.description,'ticket-description'):null),pill(s.label,s.tone));
+ const header=el('div','ticket-header',el('div','',text('span','Ticket #'+t.id,'ticket-id'),text('h2',t.title),t.description?text('p',t.description.replace(/\s*\(miesto \d+\)/,''),'ticket-description'):null),pill(s.label,s.tone));
  const stage=t.status==='CLOSED'?4:s.required&&s.done===s.required?3:s.required?2:1;
  const steps=el('ol','ticket-steps',...['Nahlásený','Oprava určená','Oprava potvrdená','Uzavretý'].map((label,i)=>{const li=node('li',label,i<stage?'done':i===stage?'now':'');if(i===stage)li.setAttribute('aria-current','step');return li}));
 
@@ -268,7 +268,10 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   manageForm.onsubmit=e=>{e.preventDefault();if(!reason.value.trim()){say('Zadajte dôvod.');reason.focus();return}act(send,async()=>{await api('POST',`/api/tickets/${t.id}/${closed?'reopen':'close'}`,{reason:reason.value.trim(),expected_version:t.version});notice=null},closed?'Ticket je znovu otvorený.':'Ticket je zavretý.')};
   manage=el('details','ticket-card',text('summary',closed?'Problém pretrváva? Znovu otvoriť':'Zavrieť bez opravy'),manageForm);
  }
- return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,summary,work),el('aside','ticket-side',manage,history(audit,names)))];
+ // The chosen place is stored in the description, so no database change is needed.
+ const assign=(control,p)=>act(control,()=>api('PATCH','/api/tickets/'+t.id,{description:['Miesto: '+[p.name,p.district?'okres '+p.district:'',p.region?p.region+' kraj':''].filter(Boolean).join(', ')+' (miesto '+p.id+')',t.description].filter(Boolean).join('\n'),expected_version:t.version}),'Miesto je priradené.');
+ const external=window.DrPlaces?.ticketEvidence(t,writer()&&!terminal,assign);
+ return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,summary,work,external),el('aside','ticket-side',manage,history(audit,names)))];
 })}
 
 function showTask(id){return draw('task-detail',async()=>{

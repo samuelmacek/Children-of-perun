@@ -60,3 +60,12 @@ V menu zvoľte **Mapa** a napíšte obec, mesto alebo mestskú časť (diakritik
 - Ukážkové diagnostické dáta sa pre nové miesta nevytvárajú.
 
 Po stiahnutí novej verzie spustite `pip install -r requirements.txt` (pribudli `astral`, `defusedxml`, `certifi`).
+
+## Externé dôkazy v tickete
+
+V detaile ticketu v časti **Externé dôkazy k poruche** skontrolujte *Začiatok poruchy* a kliknite *Získať externé dôkazy*. Zobrazí sa počasie za 24 hodín pred začiatkom, slnko a výstrahy SHMÚ s označením, či platili v čase poruchy (archív výstrah siaha len asi 3 týždne dozadu). Ak ticket nemá miesto, najprv ho vyberte; uloží sa do popisu. Získané údaje sa neukladajú a ticket nemenia.
+
+## Stožiare a napájanie v okolí
+
+Na mape obce kliknite v tejto časti na *Zobraziť na mape*. Zobrazia sa komunikačné stožiare, trafostanice a elektrické vedenia z OpenStreetMap v okruhu 3 km. Prvé stiahnutie trvá aj pol minúty a server občas neodpovedá, preto si **miesta na ukážku otvorte vopred**. Údaje sú neúplné, nehovoria o stave zariadení ani o tom, čo koho napája, a do diagnózy nevstupujú.
+
