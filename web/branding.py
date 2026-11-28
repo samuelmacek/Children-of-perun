@@ -1,2 +1,2 @@
 """Product identity shared by the web interface and reports."""
-PRODUCT_NAME = 'NEXUS'
+PRODUCT_NAME = 'ALIBI'

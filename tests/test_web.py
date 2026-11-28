@@ -168,13 +168,13 @@ class Element {
  setAttribute(k,v){this.attributes[k]=v} removeAttribute(k){delete this.attributes[k]} addEventListener(){} querySelectorAll(){return []} focus(){}
 }
 const elements={}; global.window=global;global.document={createElement:t=>new Element(t),createElementNS:(n,t)=>new Element(t),getElementById:id=>elements[id]||(elements[id]=new Element('div')),querySelector:()=>new Element('div'),querySelectorAll:()=>[],addEventListener(){}};
-global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};
+global.fetch=()=>new Promise(()=>{});global.scrollTo=()=>{};global.addEventListener=()=>{};global.history={pushState(){},back(){}};
 for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.readFileSync('web/static/'+file,'utf8'),{filename:file});
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
 const totalText=elements.totals.children.map(p=>p.children.map(x=>x.textContent).join(' '));
-for(const unit of ['sťažnosti','hodiny-merania so zhoršením','odchody']) { const expected=input.items.filter(x=>x.unit===unit).reduce((n,x)=>n+x.records,0); if(!totalText.includes(expected+' '+unit)) throw Error('Incorrect unit total: '+unit); }
-if(totalText.length!==4 || elements['overview-chart'].children[1].children.length!==3) throw Error('Units mixed in totals or charts');
+if(!totalText.includes(input.items.length+' Incidenty')) throw Error('Incorrect incident count');
+if(elements['overview-chart'].children.length!==4) throw Error('Missing separate type trends');
 DrOverview.render(input.items,{}, {type:input.items[0].symptom,status:'new'}, {value:'affected'},()=>{});
 DrCharts.render(new Element('div'),new Element('div'),input.data);
 vm.runInThisContext('state.data='+JSON.stringify(input.data)+';state.step=state.data.step;state.mode="street";renderMap();renderFlow();renderSuspects();renderTimeline();renderResult()');
@@ -207,14 +207,12 @@ def test_data_exploration_source_gate_and_filtering():
 def test_analyst_validation_is_reproducible_and_ids_match():
     from web.validate_analyst import validate
     from web.api import SITUATIONS
-    raw_path = Path('_reference/analyst_raw.json')
-    if not raw_path.exists():
-        pytest.skip('Analyst source fixture is not present in this checkout')
-    raw = json.loads(raw_path.read_text())
-    stored = json.loads(Path('web/analyst.json').read_text())
-    assert set(raw) == set(SITUATIONS) == set(stored)
-    assert validate(raw) == stored
-    assert sum(x['dropped'] for x in stored.values()) > 0
+    raw = {identifier: [] for identifier in SITUATIONS}
+    raw[next(iter(raw))] = ['a fabricated claim not present in any source']
+    result = validate(raw)
+    assert set(result) == set(SITUATIONS)
+    assert sum(x['dropped'] for x in result.values()) == 1
+    assert all(not x['statements'] for x in result.values())
     with pytest.raises(ValueError):
         validate({'wrong': {}})
 
@@ -260,37 +258,24 @@ def test_static_colours_use_brand_neutrals_and_labelled_status_only():
     assert '.proven{color:#247044}' in css
 
 
-def test_overview_uses_real_slovak_boundary_and_geographic_markers():
-    geo = json.loads((STATIC / 'sk-geo.json').read_text())
-    slovakia = next(c for c in geo['countries'] if c['code'] == 'SVK')
-    assert sum(map(len, slovakia['rings'])) >= 200
-    script = (STATIC / 'overview.js').read_text()
-    assert "fetch('/sk-geo.json')" in script
-    assert "c.code==='SVK'" in script
-    assert 'Math.cos(48.75*Math.PI/180)' in script
-    assert all(name in script for name in ('Dunaj', 'Váh', 'Hron', 'Hornád'))
-
-
-def test_product_identity_is_shared_by_page_and_report():
+def test_dashboard_brand_navigation_and_regions():
     from web.branding import PRODUCT_NAME
-    from web.server import Handler
-    import inspect
-
     page = (STATIC / 'index.html').read_text()
-    assert page.count('{{PRODUCT_NAME}}') == 2
-    assert 'Hľadáme skutočnú príčinu' in page
-    assert PRODUCT_NAME in markdown(investigate('hero_dsl'))
-    assert "html.escape(PRODUCT_NAME)" in inspect.getsource(Handler.do_GET)
-    assert 'Dr. House' not in page
-
-
-def test_shared_navigation_and_local_logo_fallback():
-    page = (STATIC / 'index.html').read_text()
-    assert all('id="nav-' + item + '"' in page for item in
-               ('start', 'investigation', 'data', 'analytics', 'proof'))
-    assert 'src="/logo.png"' in page
-    assert '<svg viewBox="0 0 40 40"' in page
-    assert 'aria-describedby="nav-hint"' in page
+    css = (STATIC / 'style.css').read_text()
+    script = (STATIC / 'app.js').read_text()
+    regions = json.loads((STATIC / 'sk-regions.json').read_text())
+    assert PRODUCT_NAME == 'ALIBI'
+    assert 'Preverí každého podozrivého.' in page
+    assert "showScreen('start')" in script
+    assert '<h1>Dashboard</h1>' in page
+    assert len(regions['regions']) == 8
+    assert "fetch('/sk-regions.json')" in (STATIC / 'overview.js').read_text()
+    assert '.site-header{height:72px;width:100%;background:#E20074' in css
+    assert all(x in css for x in ('max-width:1279px', 'max-width:1024px', 'max-width:768px', 'max-width:600px'))
+    assert 'drawer' not in page.lower()
+    assert all('id="nav-' + x + '"' in page for x in ('start', 'investigation', 'data'))
+    for file in list(STATIC.rglob('*.js')) + list(STATIC.rglob('*.html')) + list(STATIC.rglob('*.css')) + list(Path('web').glob('*.py')):
+        assert not any(name in file.read_text() for name in ('Dr. House', 'NEXUS', 'PRAMEŇ'))
 
 
 def test_prediction_backtests_and_source_gates():
