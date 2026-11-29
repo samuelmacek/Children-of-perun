@@ -432,7 +432,90 @@ def table_flag(ctx: Context, table: str, key: str, col: str, op: str = ">=", thr
     return ObsResult(bool(val), max(conf, 0.5), f"{key}: {col} = {x:g} ({op} {threshold:g}?){extra}.", {"x": x})
 
 
+def persistent_local_shift(ctx: Context, table: str, time: str, entity: str, value: str,
+                           attributes: list[str], calls: str = 'call_count') -> ObsResult:
+    """Hold out alternating samples when locating and testing a sector change.
+
+    A candidate must rise against both its own history and other cells in every
+    six-hour part of the day. Daily aggregates avoid treating adjacent counter
+    readings as independent. The bounds assume daily samples are independent
+    and account for testing several sectors and time blocks; absence of significance is not proof of
+    absence and is returned with only neutral confidence.
+    """
+    frame, inv = ctx.ds.tables.get(table), ctx.inventory
+    needed = {time, entity, value}
+    if frame is None or inv is None or not needed <= set(frame) or not set(attributes + [entity]) <= set(inv):
+        return ObsResult(None, .5, 'Cell measurements or sector inventory unavailable.')
+    cols = [time, entity, value] + ([calls] if calls in frame else [])
+    df = frame[cols].merge(inv[[entity] + attributes].drop_duplicates(), on=entity, how='inner')
+    df[time] = pd.to_datetime(df[time], errors='coerce')
+    df[value] = pd.to_numeric(df[value], errors='coerce')
+    df = df.dropna(subset=[time, entity, value] + attributes)
+    if calls in df:
+        df[calls] = pd.to_numeric(df[calls], errors='coerce')
+        df = df[df[calls] > 0]
+        df['_weight'] = df[calls]
+    else:
+        df['_weight'] = 1.0
+    if df.empty:
+        return ObsResult(None, .5, 'No valid cell measurements.')
+    df['_day'] = df[time].dt.floor('D')
+    df['_block'] = df[time].dt.hour // 6
+    # Alternate within each cell independently of its observed rate.
+    df = df.sort_values([entity, time])
+    df['_split'] = df.groupby(entity).cumcount() % 2
+    df['_numerator'] = df[value] * df['_weight']
+    keys = ['_split', '_day', '_block']
+    totals = df.groupby(keys)[['_numerator', '_weight']].sum()
+    sectors = df.groupby(attributes + keys)[['_numerator', '_weight']].sum()
+    overall = totals.rename(columns=lambda c: c + '_all').reset_index()
+    daily = sectors.reset_index().merge(overall, on=keys)
+    daily['_sector'] = daily['_numerator'] / daily['_weight']
+    remaining = daily['_weight_all'] - daily['_weight']
+    daily['_control'] = (daily['_numerator_all'] - daily['_numerator']) / remaining.where(remaining > 0)
+    daily['_contrast'] = daily['_sector'] - daily['_control']
+    groups = list(daily.groupby(attributes, dropna=False))
+    candidates = []
+    for name, g in groups:
+        train = g[g['_split'] == 0].groupby('_day')['_contrast'].mean().dropna()
+        days = train.index.sort_values()
+        for i in range(7, len(days) - 6):
+            delta = train.loc[days[i:]].mean() - train.loc[days[:i]].mean()
+            candidates.append((delta, name, days[i]))
+    if not candidates:
+        return ObsResult(None, .5, 'At least one week of baseline and follow-up are required.')
+    _, selected, onset = max(candidates, key=lambda item: item[0])
+    g = next(g for name, g in groups if name == selected)
+    hold = g[g['_split'] == 1]
+    bounds, changes = [], []
+    for block in range(4):
+        part = hold[hold['_block'] == block]
+        before, after = part[part['_day'] < onset], part[part['_day'] >= onset]
+        if len(before) < 7 or len(after) < 7:
+            return ObsResult(None, .5, 'Insufficient independent baseline or follow-up days.')
+        for metric in ('_sector', '_contrast'):
+            a, b = before[metric].dropna(), after[metric].dropna()
+            if len(a) < 7 or len(b) < 7:
+                return ObsResult(None, .5, 'Insufficient control measurements.')
+            delta = float(b.mean() - a.mean())
+            variance = float(a.var(ddof=1) / len(a) + b.var(ddof=1) / len(b))
+            # One-sided Chebyshev upper bound, adjusted for all sector/time tests.
+            p = 1.0 if delta <= 0 else min(1.0, variance / (variance + delta * delta))
+            bounds.append(min(1.0, p * len(groups) * 8))
+            changes.append(delta)
+    significant = max(bounds) < .05
+    confidence = min(.95, 1 - max(bounds)) if significant else .5
+    label = ', '.join(map(str, selected if isinstance(selected, tuple) else (selected,)))
+    return ObsResult(significant, confidence,
+                     f'{label}: change from {onset.date()}, smallest six-hour increase '
+                     f'{min(changes):.2f} percentage points against baseline and controls; '
+                     f'adjusted bound assuming independent days {max(bounds):.3g}.',
+                     {'sector': label, 'onset': str(onset), 'minimum_change_pp': min(changes),
+                      'adjusted_bound': max(bounds), 'weighted_by_calls': calls in df})
+
+
 PRIMITIVES: dict[str, Callable[..., ObsResult]] = {
+    "persistent_local_shift": persistent_local_shift,
     "table_flag": table_flag,
     "metric_shift": metric_shift,
     "dominant_metric": dominant_metric,

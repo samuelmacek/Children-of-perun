@@ -155,6 +155,11 @@ cases:
         primitive: time_of_day_share
         sources: [kpi]
         params: {hours: [10, 15], threshold: 0.25}
+      persistent_sector_shift:
+        question: Is there a persistent sector-specific rise in dropped-call rate across the day compared with its baseline and other cells?
+        primitive: persistent_local_shift
+        sources: [kpi]
+        params: {table: kpi, time: time, entity: cell_id, value: drop_rate_pct, attributes: [site, sector]}
       prb_high:
         question: Is the radio load (PRB) saturated (>90 %) while calls drop?
         primitive: metric_in_windows
@@ -190,7 +195,8 @@ cases:
         mechanism: Morning commuters exhaust radio resources; admission control and handovers fail.
         chain: [Morning rush, PRB saturation, Admission / handover failures, Dropped calls]
         action: Add capacity (new carrier / small cell).
-        expects: {prb_high: 0.92, midday: 0.1, gps_alarms: 0.1, hw_alarms: 0.15, sw_change: 0.2, crane_permit: 0.25, conc_sector: 0.3, conc_site: 0.8}
+        # Traffic overload follows demand peaks, so a continuous sector-specific rise is unusual.
+        expects: {prb_high: 0.92, midday: 0.1, gps_alarms: 0.1, hw_alarms: 0.15, sw_change: 0.2, crane_permit: 0.25, conc_sector: 0.3, conc_site: 0.8, persistent_sector_shift: 0.10}
       hw_fault:
         name: Faulty radio / antenna in one sector
         obvious: true
@@ -198,35 +204,40 @@ cases:
         mechanism: A degraded radio or feeder causes drops in one sector.
         chain: [Radio / feeder degrades, One sector loses coverage, Dropped calls]
         action: Replace radio unit / feeder.
-        expects: {conc_sector: 0.85, hw_alarms: 0.7, prb_high: 0.2, midday: 0.55, gps_alarms: 0.1, sw_change: 0.2, crane_permit: 0.25, conc_site: 0.9}
+        # A permanently defective sector radio affects its cells throughout the day.
+        expects: {conc_sector: 0.85, hw_alarms: 0.7, prb_high: 0.2, midday: 0.55, gps_alarms: 0.1, sw_change: 0.2, crane_permit: 0.25, conc_site: 0.9, persistent_sector_shift: 0.90}
       sw_regression:
         name: Software upgrade regression
         prior: 0.15
         mechanism: A new software load misbehaves under certain conditions.
         chain: [SW upgrade, Feature bug, Dropped calls]
         action: Roll back the software.
-        expects: {sw_change: 0.85, midday: 0.55, prb_high: 0.3, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.25, crane_permit: 0.25, conc_site: 0.8}
+        # A software defect can persist, but deployments or triggers need not be confined to one sector.
+        expects: {sw_change: 0.85, midday: 0.55, prb_high: 0.3, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.25, crane_permit: 0.25, conc_site: 0.8, persistent_sector_shift: 0.30}
       interference:
         name: External radio interference
         prior: 0.1
         mechanism: An external transmitter raises the noise floor.
         chain: [External transmitter, Uplink noise rise, Dropped calls]
         action: Spectrum scan with the regulator.
-        expects: {midday: 0.5, prb_high: 0.2, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.45, sw_change: 0.2, crane_permit: 0.3, conc_site: 0.7}
+        # A localized transmitter can affect one sector continuously, but may be intermittent.
+        expects: {midday: 0.5, prb_high: 0.2, gps_alarms: 0.15, hw_alarms: 0.15, conc_sector: 0.45, sw_change: 0.2, crane_permit: 0.3, conc_site: 0.7, persistent_sector_shift: 0.40}
       gps_timing:
         name: GPS timing loss caused by a construction crane
         prior: 0.04
         mechanism: A crane boom swinging over the site shadows the GPS timing antenna during working hours; the site loses phase sync and calls drop.
         chain: [Crane erected next to site, Boom shadows GPS antenna 07-16 on workdays, Timing sync lost, Interference & handover failures, Dropped calls]
         action: Relocate the GPS antenna (or add PTP timing backup) and agree crane slewing limits with the builder.
-        expects: {gps_alarms: 0.88, crane_permit: 0.75, midday: 0.88, prb_high: 0.15, hw_alarms: 0.15, conc_sector: 0.15, sw_change: 0.2, conc_site: 0.9}
+        # Crane-related timing loss affects a site during working hours rather than one sector continuously.
+        expects: {gps_alarms: 0.88, crane_permit: 0.75, midday: 0.88, prb_high: 0.15, hw_alarms: 0.15, conc_sector: 0.15, sw_change: 0.2, conc_site: 0.9, persistent_sector_shift: 0.10}
       unknown:
         name: Something not in our knowledge base
         prior: 0.06
         mechanism: None of the known patterns fit; escalate to an expert.
         chain: [Unknown cause, Observed symptoms]
         action: Collect more data and escalate.
-        expects: {}
+        # An unspecified cause provides no basis to predict this pattern.
+        expects: {persistent_sector_shift: 0.50}
 
   churn_spike:
     title: Sudden churn spike among residential customers
