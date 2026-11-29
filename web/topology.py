@@ -36,16 +36,15 @@ SUSPECT_LABEL = 'podozrivé, nepotvrdené'
 DSL_CAUSE = {
     'congestion': ('dslam', 'preťažený uplink DSLAM'),
     'card_fault': ('card', 'chybná linková karta'),
-    'cpe_firmware': ('street', 'firmvér modemu na linke'),
     'water_ingress': ('street', 'voda v káblovom spoji'),
     'rein_led': ('street', 'rušenie z pouličného osvetlenia'),
 }
 MOBILE_CAUSE = {
     'commuter_load': ('site', 'preťažené stanovište'),
     'hw_fault': ('sector', 'chybná anténa v sektore'),
-    'sw_regression': ('core', 'regresia softvéru v jadre'),
+    'sw_regression': ('site', 'regresia softvéru na stanovišti'),
     'interference': ('sector', 'externé rádiové rušenie'),
-    'gps_timing': ('aggregation', 'strata časovania GPS'),
+    'gps_timing': ('site', 'strata časovania GPS na stanovišti'),
 }
 
 
@@ -344,7 +343,7 @@ def route_view(state, identifier=None, related=None):
         'segments': segments,
         'sectors': areas,
         'impact': impact,
-        'related': related or [],
+        'related': (related or []) if symptom_seen else [],
         'notes': notes,
     }
 
@@ -352,9 +351,10 @@ def route_view(state, identifier=None, related=None):
 def related_situations(identifier, limit=4):
     """Possible links between demo incidents; never proof and never a score input.
 
-    Two reasons are used: a shared recorded change/device from the change log
-    (stronger) and a shared sample aggregation node (weaker).  Mere time
-    proximity alone is not enough, so independent faults stay separate.
+    Only the sample route (shared aggregation node) and proximity are used.
+    Change logs are not compared: they may not have been consulted, and the
+    synthetic generators reuse the same site IDs and changes across cities, so
+    a match is not evidence of a shared change or device.
     """
     from web.api import SITUATIONS, _situation_dataset
     from drhouse.core.engine import Engine
@@ -363,34 +363,13 @@ def related_situations(identifier, limit=4):
         return []
     city, _, case, scenario, seed, _, _ = SITUATIONS[identifier]
     own = _situation_dataset(case, scenario, seed)
-    own_changes = set()
-    frame = own.tables.get('change_log')
-    if frame is not None and {'site', 'change'} <= set(frame.columns):
-        own_changes = {(str(row['site']), str(row['change'])) for _, row in frame.iterrows()}
     own_onset = Engine(own).ctx.onset
     out = []
     for other, (other_city, _, other_case, other_scen, other_seed, _, _) in SITUATIONS.items():
         if other == identifier:
             continue
         ds = _situation_dataset(other_case, other_scen, other_seed)
-        other_changes = set()
-        frame = ds.tables.get('change_log')
-        if frame is not None and {'site', 'change'} <= set(frame.columns):
-            other_changes = {(str(row['site']), str(row['change'])) for _, row in frame.iterrows()}
-        shared = sorted(own_changes & other_changes)
-        reasons, strength = [], 'weak'
-        if shared:
-            site, change = shared[0]
-            reasons.append(f'spoločná zaznamenaná zmena alebo zariadenie: {site} · {change}')
-            strength = 'strong'
-        try:
-            from drhouse.core.overlap import shared_change_suspicions
-            if any(0 in link['incidents'] and 1 in link['incidents']
-                   for link in shared_change_suspicions([own, ds])):
-                reasons.append('spoločná zaznamenaná zmena a zariadenie v incident_links')
-                strength = 'strong'
-        except Exception:
-            pass
+        reasons = []
         if REGIONS.get(city) and REGIONS.get(city) == REGIONS.get(other_city):
             reasons.append('spoločný vyššie položený uzol na ukážkovej trase: '
                            + REGION_NAMES[REGIONS[city]])
@@ -405,12 +384,12 @@ def related_situations(identifier, limit=4):
             continue
         onset = Engine(ds).ctx.onset
         hours = abs((onset - own_onset).total_seconds()) / 3600 if onset and own_onset else None
-        if strength == 'weak' and hours is not None and hours > 24:
+        if hours is not None and hours > 24:
             continue
         out.append({'id': other, 'city': other_city,
                     'title': SITUATIONS[other][0] + ' · ' + SITUATIONS[other][1],
-                    'reasons': reasons, 'strength': strength,
+                    'reasons': reasons, 'strength': 'weak',
                     'hours_apart': round(hours, 1) if hours is not None else None,
                     'note': 'možná súvislosť, nepotvrdená'})
-    out.sort(key=lambda item: (item['strength'] != 'strong', item['id']))
+    out.sort(key=lambda item: item['id'])
     return out[:limit]

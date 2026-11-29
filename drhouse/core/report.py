@@ -102,7 +102,9 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
     from .evidence import summary as quality_summary
     from .sensitivity import analyse as sensitivity_analyse
 
-    quality_records = eng.evidence_quality()
+    # The engine also evaluates observations while planning the next source;
+    # only measurements from consulted sources may appear in the report.
+    quality_records = [r for r in eng.evidence_quality() if r["obs"] in inv.measured]
     sensitivity = sensitivity_analyse(eng, measured, win)
     composite = composite_evaluate(eng, measured, inv)
 

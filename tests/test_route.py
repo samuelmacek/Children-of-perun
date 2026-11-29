@@ -84,8 +84,30 @@ def test_route_related_links_are_possible_not_proof():
     for item in route['related']:
         assert item['note'] == 'možná súvislosť, nepotvrdená'
         assert item['reasons']
-        assert item['strength'] in ('strong', 'weak')
-    assert any(item['strength'] == 'strong' for item in route['related'])
+        # Reused synthetic site IDs and changes must not look like a shared device.
+        assert item['strength'] == 'weak'
+        assert not any('BA-012' in reason or 'zmen' in reason.split(';')[0]
+                       for reason in item['reasons'])
+
+
+def test_cause_location_follows_the_knowledge_base():
+    from web.topology import DSL_CAUSE, MOBILE_CAUSE
+    assert MOBILE_CAUSE['gps_timing'][0] == 'site'
+    assert MOBILE_CAUSE['sw_regression'][0] == 'site'
+    # A firmware bug follows the modem model, not a street.
+    assert 'cpe_firmware' not in DSL_CAUSE
+
+
+@pytest.mark.parametrize('identifier', ['a7', 'j5', 'b4', 'c9', 'd2'])
+def test_quality_lists_only_consulted_measurements(identifier):
+    for step in range(6):
+        state = investigate_situation(identifier, step)
+        consulted = {s['id'] for s in state['sources'] if s['consulted']}
+        for block in (state['report']['quality'], state['analytics']['why']['quality']):
+            for record in block['measurements']:
+                sources = record.get('provenance') or record['sources']
+                ids = {x.rsplit('(', 1)[-1].rstrip(')') for x in sources}
+                assert ids <= consulted, (identifier, step, record['obs'])
 
 
 def test_route_is_in_the_analytical_report():
