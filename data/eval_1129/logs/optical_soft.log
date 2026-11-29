@@ -1,0 +1,2 @@
+Full      : n=97, raw_top1=79.4%, diag_ok=79.4%, diag_wrong=0.0%, undet=20.6%, sel_prec=100.0%, first_imp=39.2%, contra=0, avg_rounds=2.00
+Early-stop: n=97, raw_top1=79.4%, diag_ok=79.4%, diag_wrong=0.0%, undet=20.6%, sel_prec=100.0%, first_imp=39.2%, contra=0, avg_rounds=2.00

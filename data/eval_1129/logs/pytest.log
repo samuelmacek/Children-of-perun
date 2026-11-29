@@ -1,0 +1,52 @@
+........................................................................ [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 30%]
+........................................................................ [ 40%]
+............................................s........................... [ 50%]
+.................................................s...................... [ 60%]
+........................................................................ [ 70%]
+........................................................................ [ 80%]
+........................................................................ [ 90%]
+...................................................................      [100%]
+============================== warnings summary ===============================
+eval-wt/tests/test_core_engine_full.py::test_main_entrypoint
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.core.engine' found in sys.modules after import of package 'drhouse.core', but prior to execution of 'drhouse.core.engine'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_core_llm_and_cli.py::test_cli_entrypoint_via_runpy
+eval-wt/tests/test_core_llm_and_cli.py::test_cli_entrypoint_via_runpy_default_argv
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.cli' found in sys.modules after import of package 'drhouse', but prior to execution of 'drhouse.cli'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_data_huawei_full.py::test_module_main_execution
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.data.huawei_alarms' found in sys.modules after import of package 'drhouse.data', but prior to execution of 'drhouse.data.huawei_alarms'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_data_rcaeval_full.py::test_module_main_entrypoint
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.data.rcaeval' found in sys.modules after import of package 'drhouse.data', but prior to execution of 'drhouse.data.rcaeval'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_eval_benchmarks_full.py::test_benchmark_main_via_runpy
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.eval.benchmark' found in sys.modules after import of package 'drhouse.eval', but prior to execution of 'drhouse.eval.benchmark'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_eval_benchmarks_full.py::test_huawei_main_via_runpy
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.eval.huawei_bench' found in sys.modules after import of package 'drhouse.eval', but prior to execution of 'drhouse.eval.huawei_bench'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_eval_benchmarks_full.py::test_rcaeval_main_via_runpy
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.eval.rcaeval_bench' found in sys.modules after import of package 'drhouse.eval', but prior to execution of 'drhouse.eval.rcaeval_bench'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_eval_benchmarks_full.py::test_optical_main_via_runpy
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.eval.optical_bench' found in sys.modules after import of package 'drhouse.eval', but prior to execution of 'drhouse.eval.optical_bench'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_eval_benchmarks_full.py::test_telecomts_main_via_runpy
+  <frozen runpy>:130: RuntimeWarning: 'drhouse.eval.telecomts_bench' found in sys.modules after import of package 'drhouse.eval', but prior to execution of 'drhouse.eval.telecomts_bench'; this may result in unpredictable behaviour
+
+eval-wt/tests/test_web.py::test_second_cause_in_api_and_markdown[True]
+eval-wt/tests/test_web.py::test_second_cause_in_api_and_markdown[False]
+  C:\Users\adamk\Documents\Hackathon\eval-wt\drhouse\data\generator\overlap.py:32: Pandas4Warning: Series.dt.dayofweek is deprecated and will be removed in a future version. Use Series.dt.day_of_week instead.
+    hit = (load.cell_id.str.startswith('BA-012')) & (local >= START + pd.Timedelta(days=cell_gps.ONSET_DAY)) & (local.dt.dayofweek < 5) & (local.dt.hour >= 7) & (local.dt.hour < 10)
+
+eval-wt/tests/test_web.py::test_second_cause_in_api_and_markdown[True]
+eval-wt/tests/test_web.py::test_second_cause_in_api_and_markdown[False]
+  C:\Users\adamk\Documents\Hackathon\eval-wt\drhouse\data\generator\overlap.py:36: Pandas4Warning: Series.dt.dayofweek is deprecated and will be removed in a future version. Use Series.dt.day_of_week instead.
+    hit = (kpi.cell_id.str.startswith('BA-012')) & (ts >= START + pd.Timedelta(days=cell_gps.ONSET_DAY)) & (ts.dt.dayofweek < 5) & (ts.dt.hour >= 7) & (ts.dt.hour < 10)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+713 passed, 2 skipped, 14 warnings in 952.57s (0:15:52)
+exit=0

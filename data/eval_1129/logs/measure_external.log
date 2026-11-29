@@ -1,0 +1,34 @@
+weather/hidden
+weather/hidden Counter({('correct', 'correct'): 50})
+weather/obvious
+weather/obvious Counter({('correct', 'correct'): 50})
+weather/water_ingress
+weather/water_ingress Counter({('unconfirmed', 'unconfirmed'): 21, ('correct', 'unconfirmed'): 16, ('unconfirmed', 'wrong'): 5, ('wrong', 'unconfirmed'): 5, ('correct', 'wrong'): 2, ('correct', 'correct'): 1})
+lure/A1
+lure/A1 Counter({('correct', 'correct'): 20})
+lure/A2
+lure/A2 Counter({('correct', 'correct'): 20})
+lure/A3
+lure/A3 Counter({('correct', 'correct'): 20})
+lure/A4
+lure/A4 Counter({('correct', 'correct'): 20})
+lure/A5
+lure/A5 Counter({('correct', 'correct'): 20})
+lure/A6
+lure/A6 Counter({('correct', 'correct'): 20})
+lure/A-all
+lure/A-all Counter({('correct', 'correct'): 20})
+lure/B1
+lure/B1 Counter({('correct', 'correct'): 20})
+lure/B2
+lure/B2 Counter({('correct', 'correct'): 20})
+lure/B3
+lure/B3 Counter({('correct', 'correct'): 20})
+lure/B4
+lure/B4 Counter({('correct', 'correct'): 20})
+lure/B5
+lure/B5 Counter({('correct', 'correct'): 20})
+lure/B6
+lure/B6 Counter({('correct', 'correct'): 20})
+lure/B-all
+lure/B-all Counter({('correct', 'correct'): 20})

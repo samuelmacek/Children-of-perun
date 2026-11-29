@@ -1,0 +1,9 @@
+       top1   top3  first_impression  loudest  random
+net                                                  
+net1  0.776  1.000               0.0      0.0   0.038
+net2  0.809  1.000               0.0      0.0   0.031
+net3  0.535  0.791               0.0      0.0   0.038
+net5  0.857  0.918               0.0      0.0   0.028
+net6  0.174  0.174               0.0      0.0   0.169
+
+overall (n=211): {'top1': 0.687, 'top3': 0.848, 'first_impression': 0.0, 'loudest': 0.0, 'random': 0.048}

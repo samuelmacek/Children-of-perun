@@ -1,0 +1,15 @@
+
+=== EIG Efficiency Report ===
+
+Overall:
+  eig   : mean sources = 1.833, solved = 100.000%
+  fixed : mean sources = 2, solved = 100.000%
+  random: mean sources = 2.273, solved = 100.000%
+
+Hidden mode only:
+  eig   : mean sources = 2.667, solved = 100.000%
+  fixed : mean sources = 3, solved = 100.000%
+  random: mean sources = 3.547, solved = 100.000%
+
+% of (case, repeat) where eig needs fewer sources than random: 24.67%
+

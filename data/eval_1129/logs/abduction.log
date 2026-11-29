@@ -1,0 +1,38 @@
+[ablation] scenario=hero_dsl seed=300
+[control] scenario=hero_dsl seed=300 mode=hidden
+[control] scenario=hero_dsl seed=300 mode=obvious
+[ablation] scenario=hero_dsl seed=301
+[control] scenario=hero_dsl seed=301 mode=hidden
+[control] scenario=hero_dsl seed=301 mode=obvious
+[ablation] scenario=hero_dsl seed=302
+[control] scenario=hero_dsl seed=302 mode=hidden
+[control] scenario=hero_dsl seed=302 mode=obvious
+[ablation] scenario=cell_gps seed=300
+[control] scenario=cell_gps seed=300 mode=hidden
+[control] scenario=cell_gps seed=300 mode=obvious
+[ablation] scenario=cell_gps seed=301
+[control] scenario=cell_gps seed=301 mode=hidden
+[control] scenario=cell_gps seed=301 mode=obvious
+[ablation] scenario=cell_gps seed=302
+[control] scenario=cell_gps seed=302 mode=hidden
+[control] scenario=cell_gps seed=302 mode=obvious
+[ablation] scenario=churn_sms seed=300
+[control] scenario=churn_sms seed=300 mode=hidden
+[control] scenario=churn_sms seed=300 mode=obvious
+[ablation] scenario=churn_sms seed=301
+[control] scenario=churn_sms seed=301 mode=hidden
+[control] scenario=churn_sms seed=301 mode=obvious
+[ablation] scenario=churn_sms seed=302
+[control] scenario=churn_sms seed=302 mode=hidden
+[control] scenario=churn_sms seed=302 mode=obvious
+
+Results written to data\abduction_results.csv
+
+Ablation results:
+  Recovered rate          : 66.67%
+  Honest abstention rate  : 22.22%
+  Wrong-claim rate        : 11.11%
+
+Control results:
+  Trigger rate            : 0.00%
+  Final correctness rate : 100.00%

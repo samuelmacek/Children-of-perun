@@ -1,0 +1,122 @@
+hero_dsl   hidden  noise=0.0 seed=0 -> rein_led           OK  p=0.87
+hero_dsl   hidden  noise=0.0 seed=1 -> rein_led           OK  p=0.88
+hero_dsl   hidden  noise=0.0 seed=2 -> rein_led           OK  p=0.89
+hero_dsl   hidden  noise=0.0 seed=3 -> rein_led           OK  p=0.87
+hero_dsl   hidden  noise=0.3 seed=0 -> rein_led           OK  p=0.89
+hero_dsl   hidden  noise=0.3 seed=1 -> rein_led           OK  p=0.88
+hero_dsl   hidden  noise=0.3 seed=2 -> rein_led           OK  p=0.90
+hero_dsl   hidden  noise=0.3 seed=3 -> rein_led           OK  p=0.90
+hero_dsl   hidden  noise=0.6 seed=0 -> rein_led           OK  p=0.88
+hero_dsl   hidden  noise=0.6 seed=1 -> rein_led           OK  p=0.79
+hero_dsl   hidden  noise=0.6 seed=2 -> rein_led           OK  p=0.89
+hero_dsl   hidden  noise=0.6 seed=3 -> rein_led           OK  p=0.89
+hero_dsl   hidden  noise=0.9 seed=0 -> rein_led           OK  p=0.90
+hero_dsl   hidden  noise=0.9 seed=1 -> rein_led           OK  p=0.90
+hero_dsl   hidden  noise=0.9 seed=2 -> rein_led           OK  p=0.90
+hero_dsl   hidden  noise=0.9 seed=3 -> rein_led           OK  p=0.89
+hero_dsl   obvious noise=0.0 seed=0 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.0 seed=1 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.0 seed=2 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.0 seed=3 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.3 seed=0 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.3 seed=1 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.3 seed=2 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.3 seed=3 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.6 seed=0 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.6 seed=1 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.6 seed=2 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.6 seed=3 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.9 seed=0 -> congestion         OK  p=0.96
+hero_dsl   obvious noise=0.9 seed=1 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.9 seed=2 -> congestion         OK  p=0.95
+hero_dsl   obvious noise=0.9 seed=3 -> congestion         OK  p=0.96
+cell_gps   hidden  noise=0.0 seed=0 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.0 seed=1 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.0 seed=2 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.0 seed=3 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.3 seed=0 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.3 seed=1 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.3 seed=2 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.3 seed=3 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.6 seed=0 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.6 seed=1 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.6 seed=2 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.6 seed=3 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.9 seed=0 -> gps_timing         OK  p=0.57
+cell_gps   hidden  noise=0.9 seed=1 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.9 seed=2 -> gps_timing         OK  p=0.58
+cell_gps   hidden  noise=0.9 seed=3 -> gps_timing         OK  p=0.57
+cell_gps   obvious noise=0.0 seed=0 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.0 seed=1 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.0 seed=2 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.0 seed=3 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.3 seed=0 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.3 seed=1 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.3 seed=2 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.3 seed=3 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.6 seed=0 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.6 seed=1 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.6 seed=2 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.6 seed=3 -> commuter_load      OK  p=0.88
+cell_gps   obvious noise=0.9 seed=0 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.9 seed=1 -> commuter_load      OK  p=0.89
+cell_gps   obvious noise=0.9 seed=2 -> commuter_load      OK  p=0.88
+cell_gps   obvious noise=0.9 seed=3 -> commuter_load      OK  p=0.89
+churn_sms  hidden  noise=0.0 seed=0 -> false_suspension   OK  p=0.57
+churn_sms  hidden  noise=0.0 seed=1 -> false_suspension   OK  p=0.58
+churn_sms  hidden  noise=0.0 seed=2 -> false_suspension   OK  p=0.57
+churn_sms  hidden  noise=0.0 seed=3 -> false_suspension   OK  p=0.58
+churn_sms  hidden  noise=0.3 seed=0 -> false_suspension   OK  p=0.57
+churn_sms  hidden  noise=0.3 seed=1 -> false_suspension   OK  p=0.64
+churn_sms  hidden  noise=0.3 seed=2 -> false_suspension   OK  p=0.58
+churn_sms  hidden  noise=0.3 seed=3 -> false_suspension   OK  p=0.57
+churn_sms  hidden  noise=0.6 seed=0 -> false_suspension   OK  p=0.58
+churn_sms  hidden  noise=0.6 seed=1 -> false_suspension   OK  p=0.55
+churn_sms  hidden  noise=0.6 seed=2 -> false_suspension   OK  p=0.56
+churn_sms  hidden  noise=0.6 seed=3 -> false_suspension   OK  p=0.57
+churn_sms  hidden  noise=0.9 seed=0 -> false_suspension   OK  p=0.55
+churn_sms  hidden  noise=0.9 seed=1 -> false_suspension   OK  p=0.61
+churn_sms  hidden  noise=0.9 seed=2 -> false_suspension   OK  p=0.55
+churn_sms  hidden  noise=0.9 seed=3 -> false_suspension   OK  p=0.59
+churn_sms  obvious noise=0.0 seed=0 -> competitor_price   OK  p=0.85
+churn_sms  obvious noise=0.0 seed=1 -> competitor_price   OK  p=0.86
+churn_sms  obvious noise=0.0 seed=2 -> competitor_price   OK  p=0.90
+churn_sms  obvious noise=0.0 seed=3 -> competitor_price   OK  p=0.90
+churn_sms  obvious noise=0.3 seed=0 -> competitor_price   OK  p=0.85
+churn_sms  obvious noise=0.3 seed=1 -> competitor_price   OK  p=0.86
+churn_sms  obvious noise=0.3 seed=2 -> competitor_price   OK  p=0.86
+churn_sms  obvious noise=0.3 seed=3 -> competitor_price   OK  p=0.87
+churn_sms  obvious noise=0.6 seed=0 -> competitor_price   OK  p=0.86
+churn_sms  obvious noise=0.6 seed=1 -> competitor_price   OK  p=0.87
+churn_sms  obvious noise=0.6 seed=2 -> competitor_price   OK  p=0.88
+churn_sms  obvious noise=0.6 seed=3 -> competitor_price   OK  p=0.88
+churn_sms  obvious noise=0.9 seed=0 -> competitor_price   OK  p=0.85
+churn_sms  obvious noise=0.9 seed=1 -> competitor_price   OK  p=0.88
+churn_sms  obvious noise=0.9 seed=2 -> competitor_price   OK  p=0.88
+churn_sms  obvious noise=0.9 seed=3 -> competitor_price   OK  p=0.87
+
+=== top-1 accuracy ===
+         ok_engine  ok_diagnosed  ok_prior_only  ok_first_impression  ok_engine_missing_source  ok_diagnosed_missing
+mode                                                                                                                
+hidden         1.0           1.0            0.0                  0.0                     0.646                 0.250
+obvious        1.0           1.0            1.0                  1.0                     1.000                 0.833
+
+by noise:
+       ok_engine  ok_diagnosed  ok_prior_only  ok_first_impression  ok_engine_missing_source  ok_diagnosed_missing
+noise                                                                                                             
+0.0          1.0           1.0            0.5                  0.5                     0.833                 0.542
+0.3          1.0           1.0            0.5                  0.5                     0.833                 0.542
+0.6          1.0           1.0            0.5                  0.5                     0.792                 0.542
+0.9          1.0           1.0            0.5                  0.5                     0.833                 0.542
+
+by scenario:
+                   ok_engine  ok_diagnosed  ok_prior_only  ok_first_impression  ok_engine_missing_source  ok_diagnosed_missing
+scenario  mode                                                                                                                
+cell_gps  hidden         1.0           1.0            0.0                  0.0                     0.750                  0.00
+          obvious        1.0           1.0            1.0                  1.0                     1.000                  1.00
+churn_sms hidden         1.0           1.0            0.0                  0.0                     0.250                  0.25
+          obvious        1.0           1.0            1.0                  1.0                     1.000                  0.75
+hero_dsl  hidden         1.0           1.0            0.0                  0.0                     0.938                  0.50
+          obvious        1.0           1.0            1.0                  1.0                     1.000                  0.75
+
+overall: {'ok_engine': 1.0, 'ok_diagnosed': 1.0, 'ok_prior_only': 0.5, 'ok_first_impression': 0.5, 'ok_engine_missing_source': 0.823, 'ok_diagnosed_missing': 0.542}  (n=96)  -> C:\Users\adamk\Documents\Hackathon\eval-wt\data\benchmark.csv

@@ -1,0 +1,6 @@
+hero_dsl · rain · all: {'correct': 10}
+  no failure (no change, no wrong confirmation)
+hero_dsl · technician · all: {'correct': 10}
+  no failure (no change, no wrong confirmation)
+cell_gps · technician · all: {'leading': 4, 'correct': 6}
+  no failure (no change, no wrong confirmation)

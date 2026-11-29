@@ -1,0 +1,2 @@
+Full      : n=177, raw_top1=63.3%, diag_ok=37.3%, diag_wrong=7.9%, undet=54.8%, sel_prec=82.5%, first_imp=0.0%, contra=0, avg_rounds=3.00
+Early-stop: n=177, raw_top1=63.3%, diag_ok=37.3%, diag_wrong=7.9%, undet=54.8%, sel_prec=82.5%, first_imp=0.0%, contra=0, avg_rounds=3.00

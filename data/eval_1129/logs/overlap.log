@@ -1,0 +1,12 @@
+overlap_total: 20
+both: 0
+one: 10
+wrong_pair: 0
+wrong_single: 0
+abstained: 10
+false_multiple: 0
+single_total: 40
+true_links: 10
+true_link_opportunities: 10
+false_links: 0
+false_link_opportunities: 20
