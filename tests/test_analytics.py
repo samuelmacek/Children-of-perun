@@ -56,6 +56,7 @@ def test_analytics_breakdown_matches_inventory_and_symptom():
     assert row['affected'] == sum(item[state['inventory_key']] in affected for item in members)
     assert row['share_group'] == pytest.approx(row['affected'] / row['group_total'], abs=0.001)
     assert analytics['who']['total_affected'] == len(affected)
+    assert row['lift'] == pytest.approx((16 / 35) / (20 / 120), abs=0.01)
 
 
 def test_final_analytics_shows_why_and_next():

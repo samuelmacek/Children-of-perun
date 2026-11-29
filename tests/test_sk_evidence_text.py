@@ -29,7 +29,7 @@ def text(obs, raw, value=True):
     ("onset_sunset",
      "Daily onset moved from 18:30 to 16:30 over 32 days (span 120 min); correlation with sunset "
      "r=0.98, slope 1.05, median offset +23 min.",
-     ["z 18:30 na 16:30", "32 dní", "so západom slnka", "r = 0,98", "+23 min"]),
+     ["z 18:30 na 16:30", "počas 32 sledovaných dní", "so západom slnka", "r = 0,98", "+23 min"]),
     ("rain",
      "mean rain_mm inside complaint windows = 0.2 (outside 0.1); threshold > 0.5.",
      ["Priemer zrážok", "0,2 mm", "mimo 0,1 mm", "0,5 mm"]),

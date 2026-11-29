@@ -25,12 +25,12 @@ window.DrAnalytics=(()=>{
   if(click){r.setAttribute('tabindex','0');r.setAttribute('role','button');r.setAttribute('aria-label',label);r.append(s('title',{},label));r.onclick=click;r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}}}
   svg.append(r);return r;
  }
- function dateLabel(value){return value?String(value).slice(5).replace('-','. '):''}
+ function dateLabel(value){return value?Number(String(value).slice(8,10))+'. '+Number(String(value).slice(5,7))+'.':''}
  function dateTime(value){const m=String(value||'').match(/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d:\d\d)/);return m?`${+m[3]}. ${+m[2]}. ${m[1]} ${m[4]}`:String(value||'neurčený')}
 
  function kpis(head,a,d,opts){
   const items=[
-   ['Začiatok', a.timing.onset?String(a.timing.onset).slice(0,16).replace('T',' '):'neurčený','podľa preverených zdrojov'],
+   ['Modelový začiatok', a.timing.onset?String(a.timing.onset).slice(0,16).replace('T',' '):'neurčený','výber podľa aktivity a jej pretrvávania'],
    ['Záznamy príznaku', fmt(a.timing.records), a.timing.unit],
    ['Dotknuté entity', fmt(a.timing.entities),'v zdroji príznaku'],
    ['Pokrytie vedúcej príčiny', a.why.coverage.leader?pct(a.why.coverage.leader.coverage):'—','čo vedúca príčina vysvetľuje'],
@@ -67,7 +67,7 @@ window.DrAnalytics=(()=>{
   }
   const control=a.timing.control;
   if(control.available&&control.rows.length){
-   const cs=chart(more,'Dotknuté a nedotknuté v tých istých hodinách',control.metric_label+'. Kontrolná skupina sú entity bez záznamu príznaku; kliknutím otvoríte zdroj.',230);
+   const cs=chart(more,'Dotknuté a nedotknuté v tých istých hodinách',control.metric_label+'. Kontrolnú skupinu tvoria entity bez záznamu príznaku; kliknutím otvoríte zdroj.'+(control.metric==='crc_errors'?' Graf zahŕňa všetky dni a linky s aspoň jedným príznakom. Dôkaz používa okná sťažností a opakovane dotknuté linky.':''),230);
    const values=control.rows.flatMap(x=>[x.affected,x.other]).filter(x=>x!==null);
    const hi=Math.max(...values),lo=Math.min(...values),y=v=>190-(v-lo)*140/((hi-lo)||1),x=index=>60+index*700/(Math.max(1,control.rows.length-1));
    [['affected','#e20074'],['other','#777777']].forEach(([key,color])=>{const pts=control.rows.map((row,i)=>`${x(i)},${y(row[key]||0)}`);if(pts.length>1)cs.append(s('polyline',{points:pts.join(' '),fill:'none',stroke:color,'stroke-width':2}));control.rows.forEach((row,i)=>{if(row[key]===null)return;action(s('circle',{cx:x(i),cy:y(row[key]),r:4,fill:color}),()=>opts.open({table:control.table}),`${row.hour}:00 · ${row[key]}`)})});
@@ -77,7 +77,7 @@ window.DrAnalytics=(()=>{
  }
 
  function who(box,a,opts){
-  const sec=section(box,'Koho to zasiahlo','Počet a podiel dotknutých v skupine, podiel na všetkých dotknutých a podiel skupiny v populácii. Kliknutím otvoríte evidenciu skupiny.');
+  const sec=section(box,'Koho to zasiahlo','Počet a podiel dotknutých v skupine, podiel na všetkých dotknutých a podiel skupiny v populácii. Tabuľka počíta každého s aspoň jedným záznamom. Dôkazy o spoločnom mieste počítajú len opakovane dotknutých, aby jednorazové hlásenia nerobili šum, preto sa podiely líšia. Kliknutím otvoríte evidenciu skupiny.');
   if(!a.who.available){empty(sec,a.who.reason);return}
   a.who.attributes.forEach(attribute=>{
    const part=h('div',undefined,'analytics-part');part.append(h('h3',attribute.label));
@@ -180,14 +180,14 @@ window.DrAnalytics=(()=>{
   const scenarios=overturn.scenarios||[];
   if(!scenarios.length)sec.append(h('p','Žiadne meranie by podľa dostupných údajov záver neprevrátilo.','analytics-note'));
   scenarios.slice(0,10).forEach(row=>{const text=`${row.question}: dnes ${row.value===true?'áno':row.value===false?'nie':'nezistené'}${row.flips?' → záver by sa zmenil na '+row.new_leader_name:''}`;sec.append(button(text,()=>opts.open({table:row.table}),text))});
-  sec.append(h('h3','Cena ďalšieho dôvodu'));
+  sec.append(h('h3','Cena ďalšieho dôkazu'));
   const options=(decision.cost||{}).options||[];
   if(!options.length)sec.append(h('p','Všetky dostupné zdroje sú preverené; ďalší zdroj nie je k dispozícii.','analytics-note'));
   else{const wrap=scrollTable(sec),table=h('table'),head=h('thead'),hr=h('tr');['Zdroj','Zisk informácie','Čas','Cena'].forEach(x=>hr.append(h('th',x)));head.append(hr);table.append(head);const body=h('tbody');options.forEach(row=>{const tr=h('tr');const cell=h('td');cell.append(button(row.title,()=>opts.open({table:row.source}),row.title));tr.append(cell,h('td',fmt(row.gain)),h('td',fmt(row.minutes)+' min'),h('td',money(row.eur)));body.append(tr)});table.append(body);wrap.append(table);const best=[];if((decision.cost||{}).best_value_title)best.push('najlepšia hodnota: '+decision.cost.best_value_title);if((decision.cost||{}).best_gain_title)best.push('najväčší zisk: '+decision.cost.best_gain_title);if(best.length)sec.append(h('p',best.join(' · '),'analytics-note'))}
   sec.append(h('h3','Opraviť alebo najprv overiť'));
   const act=decision.action;
   if(!act||!act.available)sec.append(h('p','Odporúčanie chýba: záver nie je dostatočne podložený alebo chýba počet dotknutých.','analytics-note'));
-  else{const reason=act.reason==='cheaper'?'oprava vyjde lacnejšie než čakanie na ďalší dôkaz':act.reason==='not_confirmed'?'záver ešte nie je potvrdený':'podľa dostupných údajov';sec.append(h('p',`${act.recommendation==='act'?'Opraviť hneď':'Najprv overiť'} — ${reason}. Pravdepodobnosť vedúcej príčiny ${pct(act.probability)}; hranica rozhodnutia ${pct(act.break_even)}.`));sec.append(h('p',`Ilustračné náklady: oprava ${money(act.fix_eur)} / ${fmt(act.fix_hours)} h, overenie ${money(act.verify_eur)} / ${fmt(act.verify_hours)} h. Pri odklade rastie škoda ${money(act.harm_per_hour)} za hodinu; dotknutých ${fmt(act.affected)}. Ceny sú ukážkové, nie prevádzkové údaje.`,'analytics-note'))}
+  else{const reason=act.reason==='cheaper'?'oprava vyjde lacnejšie než čakanie na ďalší dôkaz':act.reason==='not_confirmed'?'záver ešte nie je potvrdený':'podľa dostupných údajov';sec.append(h('p',`${act.recommendation==='act'?'Opraviť hneď':'Najprv overiť'} — ${reason}. Skóre vedúcej príčiny ${pct(act.probability)}; hranica rozhodnutia ${pct(act.break_even)}.`));sec.append(h('p',`Ilustračné náklady: oprava ${money(act.fix_eur)} / ${fmt(act.fix_hours)} h, overenie ${money(act.verify_eur)} / ${fmt(act.verify_hours)} h. Pri odklade rastie škoda ${money(act.harm_per_hour)} za hodinu; dotknutých ${fmt(act.affected)}. Ceny sú ukážkové, nie prevádzkové údaje.`,'analytics-note'))}
   const link=h('a','Stiahnuť analytickú správu','primary');link.href=opts.reportUrl;link.setAttribute('download','nexus-analyza.md');sec.append(link);
  }
 
@@ -197,7 +197,7 @@ window.DrAnalytics=(()=>{
   const a=d.analytics;
   if(!a){empty(root,'Analytické údaje sa nepodarilo načítať.');return}
   const answers=[
-   ['Čo sa stalo',a.timing.records?`${fmt(a.timing.records)} ${a.timing.unit}; začiatok ${a.timing.onset?dateTime(a.timing.onset):'neurčený'}.`:'Záznamy príznaku nie sú dostupné.'],
+   ['Čo sa stalo',a.timing.records?`${fmt(a.timing.records)} ${window.DrOverview?DrOverview.unit(a.timing.records,DrOverview.symptomKey(a.timing.unit)):a.timing.unit}; začiatok ${a.timing.onset?dateTime(a.timing.onset):'neurčený'}.`:'Záznamy príznaku nie sú dostupné.'],
    ['Koho to zasiahlo',a.who.available?`Dotknutých ${fmt(a.who.total_affected)} z ${fmt(a.who.population)} ${({line_id:'liniek',cell_id:'buniek',customer_id:'zákazníkov'})[d.inventory_key]||'položiek'} v evidencii.`:'Údaje o dotknutých nie sú dostupné.'],
    ['Prečo',a.why.leader?`${d.report&&d.report.status==='DIAGNOSED'?'Potvrdená príčina':'Nepotvrdené podozrenie'}: ${a.why.leader.name} (skóre modelu ${a.why.leader.score} %).`:'Príčina zatiaľ nie je určená.'],
    ['Čo ďalej',(d.report&&d.report.status==='DIAGNOSED'&&d.action)||a.next_action||'Ďalší krok nie je dostupný.']

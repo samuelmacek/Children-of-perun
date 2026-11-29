@@ -200,3 +200,27 @@ def test_real_positions_are_mapped_masts_and_links_stay_sample(identifier):
     assert all(n['position'] == 'sample' for n in route['nodes']
                if n['kind'] in ('card', 'street', 'sector'))
     assert route['sample'] is True
+
+
+def test_route_counts_and_sector_parents_match_inventory():
+    dsl = investigate_situation('a7', 999)
+    route = route_situation('a7', 999)
+    assert route['impact']['unit'] == 'liniek'
+    affected = {row['entity'] for row in dsl['records']}
+    edges = [edge for edge in route['segments'] if edge['id'].startswith('card-street:')]
+    for edge in edges:
+        members = [row for row in dsl['inventory']
+                   if 'card:' + row['card'] == edge['from'] and 'street:' + row['street'] == edge['to']]
+        assert [item['count'] for item in edge['carries']] == [
+            sum(row[dsl['inventory_key']] in affected for row in members), len(members)]
+    kvetna = next(edge for edge in edges if edge['from'] == 'card:DSLAM-A/card2' and edge['to'] == 'street:Kvetná')
+    assert [item['count'] for item in kvetna['carries']] == [5, 6]
+
+    mobile = route_situation('c9', 999)
+    assert mobile['impact']['unit'] == 'buniek'
+    nodes = {node['id']: node for node in mobile['nodes']}
+    for sector in mobile['sectors']:
+        expected_site = 'site:' + sector['id'].split(':')[1]
+        assert sector['node'] == expected_site
+        assert any(edge['from'] == expected_site and edge['to'] == sector['id'] for edge in mobile['segments'])
+        assert (nodes[sector['id']]['lat'], nodes[sector['id']]['lon']) == (nodes[expected_site]['lat'], nodes[expected_site]['lon'])

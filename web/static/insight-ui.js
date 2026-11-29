@@ -98,7 +98,7 @@
                 return maxY-maxX;
             });
             var details=createEl('details');
-            var summary=createEl('summary','di-note','Ako sa menili pravdepodobnosti');
+            var summary=createEl('summary','di-note','Ako sa menilo skóre');
             details.appendChild(summary);
             var list=createEl('ul','di-list');
             sorted.slice(0,3).forEach(function(h){

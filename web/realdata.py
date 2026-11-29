@@ -119,7 +119,7 @@ def realdata(identifier):
                 simulated = str(matches.iloc[0])
                 approximate = datetime.fromisoformat(days[0] + 'T' + simulated).replace(tzinfo=LOCAL)
                 difference = round((actual - approximate).total_seconds() / 60, 1)
-        result['sunset'] = {'date': days[0], 'real': actual.strftime('%H:%M'), 'simulated': simulated,
+        result['sunset'] = {'date': days[0], 'real': actual.strftime('%H:%M:%S'), 'simulated': simulated,
                             'difference_minutes': difference, 'latitude': lat, 'longitude': lon}
     if city == 'Bratislava':
         source = json.loads((DATA / 'bratislava-rozkopavky.json').read_text())

@@ -147,7 +147,7 @@ function showScreen(screen){
  window.scrollTo(0,0);
 }
 ['start','investigation','data','analytics','proof'].forEach(id=>{$('nav-'+id).onclick=()=>{if(['investigation','data','analytics'].includes(id)&&!state.data)return;if(id==='data')openData();else {showScreen(id);if(id==='start')renderOverview()}}});
-function openChartData(item,days){const root=$('chart-data-table');root.replaceChildren();$('chart-data-context').textContent=item.city+' · '+item.symptom+' · '+days.length+' dní so záznamami';const table=node('table'),head=node('thead'),hr=node('tr');hr.append(node('th','Dátum'),node('th','Počet záznamov'));head.append(hr);table.append(head);const body=node('tbody');days.forEach(d=>{const row=node('tr');row.append(node('td',d.date),node('td',String(d.count)));body.append(row)});table.append(body);root.append(table);showScreen('chart-data-screen')}
+function openChartData(item,days){const root=$('chart-data-table');root.replaceChildren();$('chart-data-context').textContent=item.city+' · '+item.symptom+' · '+days.length+(days.length===1?' deň':days.length>=2&&days.length<=4?' dni':' dní')+' so záznamami';const table=node('table'),head=node('thead'),hr=node('tr');hr.append(node('th','Dátum'),node('th','Počet záznamov'));head.append(hr);table.append(head);const body=node('tbody');days.forEach(d=>{const row=node('tr');row.append(node('td',d.date),node('td',String(d.count)));body.append(row)});table.append(body);root.append(table);showScreen('chart-data-screen')}
 $('chart-data-back').onclick=()=>showScreen('start');$('simulate-back').onclick=()=>{showScreen('start');renderOverview()};
 $('analysis-back').onclick=()=>showScreen('tools');
 $('proof-back').onclick=()=>showScreen('start');
