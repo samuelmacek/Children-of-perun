@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, parse_qs, unquote
 import html
 import json
 import mimetypes
+import os
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -23,6 +24,8 @@ for _type, _ext in (('text/javascript', '.js'), ('text/css', '.css'), ('applicat
 
 def static_path(path):
     path = unquote(urlsplit(path).path)
+    if path == '/favicon.ico':
+        path = '/logo.png'
     candidate = (STATIC / path.lstrip('/')).resolve()
     if candidate != STATIC and STATIC not in candidate.parents:
         raise ValueError('Invalid path')
@@ -185,6 +188,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
 
 if __name__ == '__main__':
-    print(f'{PRODUCT_NAME}: http://127.0.0.1:8601', flush=True)
+    # A host such as Render sets PORT and needs a public bind; without it the app stays local-only.
+    port = os.environ.get('PORT')
+    address = ('0.0.0.0', int(port)) if port else ('127.0.0.1', 8601)
+    print(f'{PRODUCT_NAME}: http://{address[0]}:{address[1]}', flush=True)
     # Threads: a slow map download must not block the rest of the app.
-    ThreadingHTTPServer(('127.0.0.1', 8601), Handler).serve_forever()
+    ThreadingHTTPServer(address, Handler).serve_forever()

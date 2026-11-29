@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, time
 import json
 from astral import Observer
 from astral.sun import sun
-from web.realdata import DATA, FILES, LOCAL
+from web.realdata import DATA, FILES, LOCAL, context_sources
 from web.topology import city_point
 
 
@@ -78,4 +78,22 @@ def real_tables(city, incident_days):
             'https://services8.arcgis.com/pRlN1m0su5BYaFAS/arcgis/rest/services/Rozkopavky_CSO_view/FeatureServer',
             'Vydavateľ licenciu neuvádza', ['address', 'district', 'kind', 'title', 'start', 'end'], rows,
             first + ' – ' + last, 'Záznamy prekrývajúce obdobie; bez dátumu konca iba tie, ktoré v ňom začali. Účet vydavateľa nie je overený ako oficiálny')
+    atlas, holidays = context_sources(city, days)
+    if atlas is not None:
+        asns = ', '.join('AS' + str(a) for a in atlas['asns']) or 'žiadne známe'
+        sym = [r for r in atlas['days'] if r['symptom'] and r['covered']]
+        hours = f"{sum(r['offline_hours'] for r in sym):.1f}".replace('.', ',')
+        note = (f"{atlas['probes']} meracích sond do 20 km. V dňoch s problémom: {sum(r['disconnects'] for r in sym)} odpojení, "
+                f"{hours} hodiny bez pripojenia v spárovaných intervaloch. Sú to pripojenia dobrovoľníkov, "
+                "odpojiť ich môže aj výpadok elektriny alebo majiteľ. Nemeria sieť tohto incidentu")
+        rows = [dict(date=r['date'], symptom='áno' if r['symptom'] else 'nie', disconnects=r['disconnects'],
+                     offline_hours=r['offline_hours'], coverage='úplné' if r['covered'] else 'neúplné') for r in atlas['days']]
+        add('atlas', 'Dostupnosť sond RIPE Atlas · ' + city, 'Reálne', 'RIPE Atlas · meranie 7000',
+            'https://atlas.ripe.net', 'Verejné dáta RIPE Atlas; komerčné použitie vyžaduje súhlas RIPE NCC',
+            ['date', 'symptom', 'disconnects', 'offline_hours', 'coverage'], rows, first + ' – ' + last, note)
+    if holidays is not None:
+        rows = [dict(date=h['date'], name=h['name'], symptom='áno' if h['symptom'] else 'nie', types=h['types']) for h in holidays]
+        add('holidays', 'Sviatky na Slovensku', 'Reálne', 'Nager.Date', 'https://date.nager.at/', 'MIT',
+            ['date', 'name', 'symptom', 'types'], rows, first + ' – ' + last,
+            'Kontext podľa lokálneho archívu Nager.Date pre rok 2026; typ rozlišuje verejný sviatok a pamätný deň')
     return tables

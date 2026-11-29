@@ -406,7 +406,8 @@ function resultButton(root,data,report){
   try{
    made.ticket=made.ticket||await api('POST','/api/tickets',{title:data.title,description:(report.verdict_name||'')+incidentMarker(data)});
    made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:data.action});
-   await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id});
+   // same rule as the other forms: the repair is mandatory when the role may require it
+   await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id,role:boss()?'REQUIRED_REPAIR':'RELATED'});
    const id=made.ticket.id;resultRetry=null;openTicket(id);
   }catch(e){message.textContent=e.message;if(made.ticket)b.textContent='Pokračovať vo vytváraní opravy'}
   b.disabled=false;
