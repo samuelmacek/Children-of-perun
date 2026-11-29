@@ -29,7 +29,7 @@ def test_result_puts_two_evidence_and_step_on_top():
     assert '(r.support||[]).slice(0,2)' in app
     assert "'Odporúčaný krok'" in app
     for title in ("Prečo tento záver a celé znenie dôkazov",
-                  "Čo by zmenilo záver a oplatí sa opravovať",
+                  "Oplatí sa opravovať a za akú cenu",
                   "Podobné situácie", "Overenie po oprave",
                   "Ako engine vyberal zdroje"):
         assert "addDetails('" + title + "'" in app
@@ -64,6 +64,17 @@ renderResult();
 const root=elements.result;
 let summary=null;const find=n=>{if(n.className==='result-summary')summary=n;(n.children||[]).forEach(find)};find(root);
 if(!summary)throw Error('missing summary');
+const brief=summary.children[0];if(brief.className!=='result-brief'||brief.children.length>3)throw Error('brief position or length');
+const briefText=brief.children.map(n=>n.textContent).join(' ');
+if(!briefText.includes('overiť v teréne pred zásahom'))throw Error('missing field verification');
+const first=data.state.history[0].leader, firstSuspect=data.state.suspects.find(s=>s.id===first.id);
+const verdict=data.state.suspects.find(s=>s.name===data.state.report.verdict_name);
+if(first.id===verdict.id&&!briefText.includes('zhoduje'))throw Error('matching impression');
+const brf=t=>{const m=String(t).match(/^(.+?\?)\s*(Áno|Nie)\./);return m?m[1]+' '+m[2]:String(t).replace(/\.$/,'')};
+if(first.id!==verdict.id&&firstSuspect.does_not_fit.length&&!briefText.includes(brf(firstSuspect.does_not_fit[0])))throw Error('missing strongest contradiction');
+const against=first.id!==verdict.id?firstSuspect.does_not_fit[0]:null,otherFit=verdict.fits.find(x=>x!==against);
+if(verdict.fits.length&&!briefText.includes(otherFit?brf(otherFit):'zároveň podporuje'))throw Error('missing strongest support');
+
 let text='';const walk=n=>{if(n.className==='opinion-path')return;text+=(n.textContent||'')+' ';(n.children||[]).forEach(walk)};walk(summary);
 if(!/Čo sme zistili/.test(text))throw Error('missing top evidence');
 if(!/Odporúčaný krok/.test(text))throw Error('missing step');

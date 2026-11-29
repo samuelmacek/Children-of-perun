@@ -202,7 +202,7 @@
                     var status=after.status==='DIAGNOSED'?'potvrdené':'nepotvrdené';
                     var conf=(after.confidence!=null)?(after.confidence*100).toFixed(1)+' %':'—';
                     msgArea.appendChild(createEl('div','di-note','Nová hypotéza prežila test dát: '+verdict));
-                    msgArea.appendChild(createEl('div','di-note','Stav: '+status+' (istota '+conf+')'));
+                    msgArea.appendChild(createEl('div','di-note','Stav: '+status+' (skóre modelu '+conf+', nie istota)'));
                 }else{
                     msgArea.appendChild(createEl('div','di-note','Žiadny návrh neprežil test dát, záver ostáva nepotvrdený.'));
                 }

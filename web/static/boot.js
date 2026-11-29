@@ -15,6 +15,11 @@
 
     const root = document.documentElement;
     root.classList.add('restoring');
+    // Menu item of the screen being restored, so the menu never shows the overview meanwhile
+    const name = hash.slice(1).split('/')[0];
+    const nav = {data: 'data', analytics: 'analytics', places: 'places', place: 'places', network: 'places',
+        tickets: 'tickets', ticket: 'tickets', tasks: 'tickets', task: 'tickets', simulate: 'simulate'}[name];
+    window.__restoreNav = nav ? (nav === 'simulate' ? 'simulate-open' : 'nav-' + nav) : '';
 
     // Safety net: remove the class after 20 seconds if nothing else removed it
     const timeout = setTimeout(() => {

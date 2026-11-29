@@ -400,7 +400,7 @@ function resultButton(root,data,report){
  const key=(location.hash||'')+'|'+data.title+'|'+data.action+'|'+incidentMarker(data);
  if(!resultRetry||resultRetry.key!==key)resultRetry={key,made:{}};
  const made=resultRetry.made;
- const b=button('Vytvoriť ticket a opravu',async()=>{
+ const b=button(made.ticket?'Pokračovať vo vytváraní opravy':'Vytvoriť ticket a opravu',async()=>{
   if(!writer()){message.textContent=ERRORS[403];return}
   b.disabled=true;message.textContent='';
   try{
@@ -408,9 +408,9 @@ function resultButton(root,data,report){
    made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:data.action});
    await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id});
    const id=made.ticket.id;resultRetry=null;openTicket(id);
-  }catch(e){message.textContent=e.message}
+  }catch(e){message.textContent=e.message;if(made.ticket)b.textContent='Pokračovať vo vytváraní opravy'}
   b.disabled=false;
- });
+ },'primary');
  root.append(el('div','ticket-row',b),message);
 }
 

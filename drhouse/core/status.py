@@ -354,18 +354,21 @@ def investigation_status(eng, inv) -> dict[str, Any]:
         result["status"] = "MULTIPLE"
         result["status_reasons"] = ["Two hypotheses have distinct, independently sourced positive evidence; the pair is suspected, not confirmed."]
     elif result["status"] == "DIAGNOSED":
-        # The single-cause diagnosis passed every guard on its own; weak residual
-        # evidence for a second cause is reported, but it does not revoke the claim.
-        result["status_reasons"].append("Possible second cause noted; evidence is insufficient to claim it.")
-    else:
         # ---- coverage guard: a single claim must account for the symptoms observed ----
-        if result["status"] == "DIAGNOSED":
-            blockers = blocks_acceptance(eng, measured, inv.verdict)
-            if blockers:
-                result["status"] = "UNDETERMINED"
-                result["status_reasons"] = [
-                    r for r in result["status_reasons"] if not r.startswith("All checks passed")
-                ] + blockers
+        blockers = blocks_acceptance(eng, measured, inv.verdict)
+        if overlap is not None:
+            # A named second cause already accounts for what contradicts the leader;
+            # only symptoms that no known hypothesis explains still block the claim.
+            blockers = [r for r in blockers if r.startswith("Observed symptoms explained by no known")]
+        if blockers:
+            result["status"] = "UNDETERMINED"
+            result["status_reasons"] = [
+                r for r in result["status_reasons"] if not r.startswith("All checks passed")
+            ] + blockers
+        else:
+            # Weak residual evidence for a second cause is reported, but it does not revoke the claim.
+            result["status_reasons"].append("Possible second cause noted; evidence is insufficient to claim it.")
+    else:
         if overlap is not None:
             blocking = [r for r in result["status_reasons"] if not r.startswith("Multiple strongly contradictory")]
             result["status"] = "UNDETERMINED"

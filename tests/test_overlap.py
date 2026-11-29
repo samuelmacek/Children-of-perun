@@ -62,3 +62,16 @@ def test_status_claim_and_abstention(monkeypatch):
     inv.measured['b2'].sources = ['w']
     monkeypatch.setattr(status, '_single_status', lambda *args: {'status': 'UNDETERMINED', 'status_reasons': ['missing'], 'missing_data': [{'source': 's'}]})
     assert status.investigation_status(eng, inv)['status'] == 'UNDETERMINED'
+
+
+def test_coverage_guard_blocks_single_diagnosis(monkeypatch):
+    """Regression: the guard sat in an unreachable branch and never ran."""
+    import drhouse.core.coverage as coverage
+    import drhouse.core.status as status
+    eng, inv = fake_case()
+    del inv.measured['b1'], inv.measured['b2']
+    monkeypatch.setattr(status, '_single_status', lambda *args: {'status': 'DIAGNOSED', 'status_reasons': ['All checks passed; diagnosis is reliable.'], 'missing_data': []})
+    monkeypatch.setattr(coverage, 'blocks_acceptance', lambda *args: ['Observed symptoms explained by no known hypothesis: x.'])
+    result = status.investigation_status(eng, inv)
+    assert result['status'] == 'UNDETERMINED'
+    assert result['status_reasons'] == ['Observed symptoms explained by no known hypothesis: x.']

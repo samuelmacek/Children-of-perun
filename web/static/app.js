@@ -22,7 +22,7 @@ function renderFlow(){
  const history=state.data.history||[],current=history[history.length-1];
  if(!current)return;
  root.append(node('h2','Aktuálne zistenie'),node('p',current.findings[0]||'V tomto kroku nepribudlo nové meranie.'));
- if(state.step<state.data.max_step&&state.data.next_source){const next=node('section',undefined,'diagnostic-next');next.append(node('h2','Odporúčaný ďalší krok'),node('strong','Preveriť: '+state.data.next_source),node('p','Model vybral tento zdroj podľa očakávaného prínosu pri rozlišovaní hypotéz.'));const button=node('button','Preveriť ďalší zdroj','diagnostic-next-button');button.onclick=()=>{stop();$('forward').click()};next.append(button);if(current.choice?.length&&window.DrInsight){const why=node('button','Ako model vybral zdroj','diagnostic-next-why');why.onclick=()=>{openDetail('Výber ďalšieho zdroja');window.DrInsight.choice($('detail-content'),current.choice)};next.append(why)}root.append(next);window.DrDecision?.renderNextCost(root,state.data.decision)}
+ if(state.step<state.data.max_step&&state.data.next_source){const next=node('section',undefined,'diagnostic-next');next.append(node('h2','Odporúčaný ďalší krok'),node('strong','Preveriť: '+state.data.next_source),node('p','Model vybral tento zdroj podľa očakávaného prínosu pri rozlišovaní hypotéz.'));const discriminator=(state.data.discriminators||[]).find(x=>x.status==='pending'&&(x.sources||[]).includes(state.data.next_source));if(discriminator&&discriminator.hypotheses?.length>=2)next.append(node('p','Otázka: '+discriminator.question+' Pomáha rozlišovať medzi hypotézami '+discriminator.hypotheses[0].name+' a '+discriminator.hypotheses[1].name+(discriminator.sources.length>1?' v kombinácii so zdrojmi '+discriminator.sources.join(', '):'')+'.'));if(current.choice?.length&&window.DrInsight)window.DrInsight.choice(next,current.choice);const button=node('button','Preveriť ďalší zdroj','diagnostic-next-button');button.onclick=()=>{stop();$('forward').click()};next.append(button);if(current.choice?.length&&window.DrInsight){const why=node('button','Ako model vybral zdroj','diagnostic-next-why');why.onclick=()=>{openDetail('Výber ďalšieho zdroja');window.DrInsight.choice($('detail-content'),current.choice)};next.append(why)}root.append(next);window.DrDecision?.renderNextCost(root,state.data.decision)}
  const sources=state.data.sources||[],consulted=sources.filter(s=>s.enabled&&s.consulted),pending=sources.filter(s=>s.enabled&&!s.consulted),disabled=sources.filter(s=>!s.enabled);
  const quality=node('section',undefined,'diagnostic-quality');quality.append(node('h2','Stav zdrojov'),node('p',`${consulted.length} preverených · ${pending.length} čaká na preverenie · ${disabled.length} vypnutých`));
  const missing=(state.data.report?.missing_data||[]);if(disabled.length)quality.append(node('p','Vypnuté: '+disabled.map(s=>s.title).join(', ')));if(state.step>=state.data.max_step&&missing.length)quality.append(node('p','Chýba k záveru: '+missing.map(x=>x.title).join(', ')));else if(pending.length)quality.append(node('p','Zatiaľ nepreverené: '+pending.map(s=>s.title).join(', ')));
@@ -49,25 +49,29 @@ function renderOpinionPath(root,history){
 function renderResult(){
  const root=$('result'),d=state.data,r=d.report;
  root.replaceChildren();
- $('result-title').textContent=(r.status==='DIAGNOSED'?'Príčina: ':r.status==='MULTIPLE'&&r.second_cause?'Nepotvrdené. Dve podozrivé príčiny: ':'Príčina nie je potvrdená. Podozrenie: ')+r.verdict_name+(r.status==='MULTIPLE'&&r.second_cause?' a '+r.second_cause.name:'');
+ $('result-title').textContent=(r.status==='DIAGNOSED'?'Príčina: ':'Najlepšie podporená hypotéza podľa modelu: ')+r.verdict_name;
  const summary=node('section',undefined,'result-summary');
- summary.append(node('p',r.status==='DIAGNOSED'?'ZÁVER VYŠETROVANIA':'PRACOVNÝ ZÁVER','result-eyebrow'));
- if(r.status==='MULTIPLE')summary.append(node('p','Overujeme dve možné príčiny a záver zatiaľ nie je potvrdený.'));
- else summary.append(node('p',r.status==='DIAGNOSED'?'Príčina je potvrdená dostupnými zdrojmi.':'Záver zatiaľ nie je potvrdený; nižšie je najsilnejšie podozrenie.'));
+ const finding=text=>{const m=String(text).match(/^(.+?\?)\s*(Áno|Nie)\./);return m?m[1]+' '+m[2]:String(text).replace(/\.$/,'')};
+ const first=d.history?.[0]?.leader,firstSuspect=(d.suspects||[]).find(s=>s.id===first?.id);
+ const verdict=(d.suspects||[]).find(s=>s.name===r.verdict_name),brief=node('div',undefined,'result-brief');
+ if(first){
+  if(first.id===verdict?.id)brief.append(node('p','Prvý dojem sa zhoduje so záverom modelu: '+first.name+'.'));
+  else if(firstSuspect?.does_not_fit?.length)brief.append(node('p','Proti prvému dojmu ('+first.name+') hovorí: '+finding(firstSuspect.does_not_fit[0])+'.'));
+  else brief.append(node('p','Prvý dojem bol '+first.name+'; dostupné údaje neuvádzajú protichodné zistenie.'));
+ }
+ const used=firstSuspect&&first?.id!==verdict?.id?firstSuspect.does_not_fit?.[0]:null,other=(verdict?.fits||[]).filter(x=>x!==used);
+ if(verdict?.fits?.length)brief.append(node('p',other.length?'Záver modelu podporuje: '+finding(other[0])+'.':'To isté zistenie zároveň podporuje záver modelu.'));
+ else brief.append(node('p','Pre záver modelu nie je dostupné podporné zistenie.'));
+ brief.append(node('p','Záver treba overiť v teréne pred zásahom.'));summary.append(brief);
+ window.DrDifferential?.notice(summary,d);
+ window.DrDifferential?.table(summary,d);
  renderOpinionPath(summary,d.history||[]);
- summary.append(node('h2','Čo sme zistili'));
- const strongest=(r.support||[]).slice(0,2);
- if(!strongest.length)summary.append(node('p','Zatiaľ nie je dostupný pozitívny dôkaz.'));
- const proof=node('ol',undefined,'result-proof');strongest.forEach(x=>{
-  const item=node('li',undefined,'result-evidence'),match=String(x.text||'').match(/^(.+?\?)\s*(Áno|Nie)\.\s*([\s\S]*)$/i);
-  if(!match){item.append(node('p',x.text));proof.append(item);return}
-  const head=node('div',undefined,'result-evidence-heading');head.append(node('strong',match[1]),node('span',match[2],'result-answer'));item.append(head);
-  const detail=node('p',undefined,'result-evidence-detail'),parts=match[3].split(/(\d+(?:[,.]\d+)?\s*%|\d+(?:[,.]\d+)?)/g);
-  parts.forEach((part,i)=>{if(part)detail.append(node(i%2?'strong':'span',part,i%2?'result-measure':undefined))});item.append(detail);proof.append(item)
- });summary.append(proof);
- const action=node('div',undefined,'result-action');action.append(node('h2','Odporúčaný krok'),node('p',d.action||'Doplňte chýbajúce údaje a príčinu znovu overte.'));summary.append(action);
- if(r.second_cause)summary.append(node('p','Možná druhá príčina: '+r.second_cause.name+'. '+(r.second_cause.second_evidence||[]).map(x=>x.evidence).join(' ')));
+ window.DrDifferential?.sensitivity(summary,r);
+ const action=node('div',undefined,'result-action');action.append(node('h2','Odporúčaný krok'),node('p',d.action||'Doplňte chýbajúce údaje a príčinu znovu overte.'));window.DrTickets?.resultButton(action,d,r);summary.append(action);
+ const evidence=node('details',undefined,'result-section');evidence.append(node('summary','Čo sme zistili'));
+ const strongest=(r.support||[]).slice(0,2);strongest.forEach(x=>evidence.append(node('p',x.text)));summary.append(evidence);
  root.append(summary);
+ window.DrRealData?.mount(root,state);
  const links=node('div','','evidence-links');
  const timelineButton=node('button','Časová os prípadu','evidence-open');timelineButton.onclick=openIncidentTimeline;links.append(timelineButton);
  const routeButton=node('button','Trasa spojenia na mape','evidence-open');routeButton.onclick=()=>window.DrRouteScreen?.open(state.id);links.append(routeButton);
@@ -80,12 +84,11 @@ function renderResult(){
   if(window.Plotly&&window.renderResultViz){const viz=node('div');box.append(viz);let drawn=false;const draw=()=>{if(drawn||!box.open)return;drawn=true;window.renderResultViz(viz,d)};box.addEventListener('toggle',draw);if(box.open)draw();const full=node('details');full.append(node('summary','Ďalšie dôkazy a obmedzenia'));evidenceContent(full,r,2);box.append(full)}
   else evidenceContent(box,r,2);
  });
- addDetails('Čo by zmenilo záver a oplatí sa opravovať',box=>window.DrDecision?.render(box,d.decision));
+ addDetails('Oplatí sa opravovať a za akú cenu',box=>window.DrDecision?.render(box,d.decision));
  addDetails('Podobné situácie',box=>window.DrSimilarCases?.render(box,overview.items,overview.statuses,state.id,choose));
  addDetails('Overenie po oprave',box=>window.DrRepairCheck?.render(box));
  addDetails('Ako engine vyberal zdroje',box=>{if(!window.DrInsight)return;d.history.forEach(h=>{if(h.choice?.length){box.append(node('p','Po kroku '+h.step+': '+h.sources.join(', ')));window.DrInsight.choice(box,h.choice)}})});
  addDetails('Dôkazy a interpretácia',box=>{if(window.DrInsight&&r.status==='DIAGNOSED'&&d.suspects[0]&&d.suspects[0].id!=='unknown')window.DrInsight.abduction(box,state.id,d.suspects[0].id);else box.append(node('p','Interpretácia je dostupná pri potvrdenom závere.'))});
- window.DrTickets?.resultButton(root,d,r);
  window.DrPlaces?.evidence(root,state);
  $('download').href='/api/report?'+query();
 }
@@ -138,6 +141,7 @@ function showScreen(screen){
  const active=screen==='country-view'?'start':screen==='data-screen'?(dataOrigin==='start'?'start':'data'):screen;
  ['start','data','analytics','places','tickets'].forEach(id=>{const button=$('nav-'+id);if(id===active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
  syncNav();
+ if(screen==='simulate-screen')$('simulate-open').setAttribute('aria-current','page');else $('simulate-open').removeAttribute('aria-current');
  if(screen==='analytics'){renderAnalytics()}
  if(screen==='country-view'){renderOverview()}
  window.scrollTo(0,0);
@@ -167,7 +171,9 @@ $('data-back').onclick=()=>{showScreen(dataOrigin)};
 $('conclusion-open').onclick=function showConclusion(){openDetail('Môj záver');const root=$('detail-content');root.className='conclusion';const c=getConclusion();root.append(node('p','Poznámky a pripnuté pohľady zostávajú v tomto prehliadači.'));c.pins.forEach((p,i)=>{const line=node('p',`${p.table} · ${p.total} riadkov · filter ${p.column||'všetky'} ${p.value||''} · hľadanie ${p.search||'—'}`);const remove=node('button','Odstrániť');remove.onclick=()=>{c.pins.splice(i,1);saveConclusion(c);showConclusion()};line.append(remove);root.append(line);if(p.daily.length)root.append(node('p','Po dňoch: '+p.daily.map(x=>x.date+': '+x.count).join(' · ')));if(p.attribute&&p.shares.length)root.append(node('p',p.attribute+': '+p.shares.map(x=>x.value+' '+x.affected+'/'+x.all).join(' · ')));if(p.groups.length)root.append(node('p','Porovnávané skupiny: '+p.groups.join(' · ')))});root.append(node('h3','Moje podozrenie'));state.data.suspects.forEach(s=>{const b=node('button',s.name);b.onclick=()=>{cause.value=s.name;c.cause=s.name;saveConclusion(c)};root.append(b)});const cause=node('input');cause.placeholder='Vlastná príčina';cause.setAttribute('aria-label','Vlastná príčina');cause.value=c.cause;cause.oninput=()=>{c.cause=cause.value;saveConclusion(c)};root.append(cause,node('h3','Moja istota'));['nízka','stredná','vysoká'].forEach(v=>{const b=node('button',v+(c.confidence===v?' (vybrané)':''));b.onclick=()=>{c.confidence=v;saveConclusion(c);showConclusion()};root.append(b)});root.append(node('h3','Moja poznámka'));const note=node('textarea');note.setAttribute('aria-label','Moja poznámka');note.value=c.note;note.oninput=()=>{c.note=note.value;saveConclusion(c)};root.append(note);if(state.step>=state.data.max_step){root.append(node('h3','Porovnanie záverov'));const comparison=node('div',undefined,'flow-cols');comparison.append(node('p','Môj záver: '+(c.cause||'neuvedený')+' · istota '+(c.confidence||'neuvedená')),node('p','Stav nástroja: '+(state.data.report.status==='DIAGNOSED'?'potvrdené':'nepotvrdené')+' · '+state.data.report.verdict_name));root.append(comparison)}};
 $('analyst-open').onclick=async()=>{if(state.step<0){showScreen('analytics');return}openDetail('Postrehy AI');$('detail-content').append(node('p','Postreh AI (neoverené, nerozhoduje o závere)'));try{const q=new URLSearchParams(query());if(state.step<0)q.set('before','1');const response=await fetch('/api/analyst?'+q);if(!response.ok){$('detail-content').append(node('p','Postrehy budú dostupné po preverení všetkých zdrojov.'));return}const a=await response.json();$('detail-content').append(node('p',`Ponechané: ${a.kept} · vyradené: ${a.dropped}. Konzervatívna kontrola prepúšťa iba výroky zhodné s údajom v zdroji.`));if(!a.statements.length)$('detail-content').append(node('p','Žiadny výrok neprešiel kontrolou.'));a.statements.forEach(t=>$('detail-content').append(node('p',t)))}catch(e){$('detail-content').append(node('p','Postrehy sa nepodarilo načítať.'))}};
 
-showScreen('start');
+// While a reload restores another screen, do not open the overview even internally.
+if(!document.documentElement?.classList.contains('restoring'))showScreen('start');
+else{$('start').hidden=true;if(window.__restoreNav)$(window.__restoreNav).setAttribute('aria-current','page')}
 
 async function renderPrediction(){const root=$('prediction');if(!root)return;root.replaceChildren();if(!state.data){return}root.append(node('h2','Predpoveď'),node('p','Odhad zo syntetických dát. Testujeme vždy len na neskorších dňoch, než z ktorých sa odhad počíta. Použité sú len preverené zdroje.'));try{const response=await fetch('/api/prediction?'+query());if(!response.ok)throw Error();const p=await response.json();function section(title,x,unit){root.append(node('h3',title));if(x.available){const fmt=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String((m%60+60)%60).padStart(2,'0');root.append(node('p',unit==='minúty'?`Odhad začiatku dnes: ${fmt(x.minutes)} (orientačný interval ${fmt(x.low)}–${fmt(x.high)}).`:`Na ${x.date}: ${x.estimate} ${DrOverview.unit(x.estimate,DrOverview.symptomKey(unit))} (orientačný interval ${x.low}–${x.high}).`,'forecast-value'))}else root.append(node('p',x.reason));if(x.backtest){const b=x.backtest;root.append(node('p',`Priebežný test na ${b.n} dňoch · priemerná absolútna chyba: metóda ${b.model_mae}, posledný deň ${b.last_mae}, ${unit==='minúty'?'samotný západ slnka '+b.sun_mae:'rovnaký deň minulého týždňa '+b.week_mae} ${unit}.`));root.append(node('p','Menšia chyba je lepšia. Interval vychádza z minulých chýb a nie je zárukou.','caption'))}else root.append(node('p','Porovnanie s jednoduchými základmi sa z dostupných údajov nedá vypočítať.','caption'))}section('Počet príznakov na nasledujúci deň',p.counts,state.data.unit);if(p.onset)section('Začiatok chýb DSL dnes',p.onset,'minúty')}catch(e){root.append(node('p','Predpoveď sa nepodarilo načítať.'))}}
 

@@ -27,8 +27,8 @@ Dataset má v našom adaptéri len 2 triedy a pravdivá trieda sa určuje podľa
 |---|---|---|---|
 | žiadne | 100 | 0 | 0 |
 | všetky čísla v znalostiach náhodne posunuté o ±0,1 | 100 | 0 | 0 |
-| posunuté o ±0,2 | 100 | 0 | 0 |
-| posunuté o ±0,3 | 88 | 12 | 0 |
+| posunuté o ±0,2 | 89 | 11 | 0 |
+| posunuté o ±0,3 | 80 | 20 | 0 |
 | chýba 30 % riadkov dát | 99 | 1 | 0 |
 | chýba 60 % riadkov | 99 | 1 | 0 |
 | chýba 80 % riadkov | 50 | 50 | 0 |

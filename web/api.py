@@ -267,7 +267,10 @@ def _investigate_cached(case, step, disabled, variant, seed, situation, lead=Non
             if bucket:
                 obs = row['obs']
                 text = sk.evidence(obs, inv.measured.get(obs)) if obs in sk.QUESTIONS else row['evidence'] or row['question']
-                evidence[bucket].append(text)
+                evidence[bucket].append((text, eng.log_lr(h, inv.measured[obs], inv.final.posterior)) if bucket != 'unknown' else (text, 0))
+        for bucket in ('fits', 'does_not_fit'):
+            evidence[bucket].sort(key=lambda item: item[1], reverse=bucket == 'fits')
+        evidence = {key: [text for text, _ in items] for key, items in evidence.items()}
         suspects.append({'id': h, 'name': sk.NAMES.get(h, eng.hyps[h]['name']), 'score': round(score * 100), **evidence})
     # Only source-owned rows already consulted may leave the adapter.
     invspec = eng.case.get('inventory', {})
@@ -357,6 +360,10 @@ def _investigate_cached(case, step, disabled, variant, seed, situation, lead=Non
         rejected.append({'name': sk.NAMES.get(rival['id'], rival.get('name', rival['id'])), 'facts': facts})
     rep['rejected'] = rejected
     rep['support'] = support
+    for group in rep['sensitivity'].get('influential', []):
+        group['observation_texts'] = [sk.evidence(obs, inv.measured[obs]) for obs in group['observations'] if obs in inv.measured]
+        leader = group.get('new_leader')
+        group['new_leader_name'] = sk.NAMES.get(leader, eng.hyps[leader]['name']) if leader in eng.hyps else None
     report = {k: rep[k] for k in ('status','status_reasons','missing_data','verdict_name','confidence','onset','rejected','support',
                                   'phase','next_action','coverage','unexplained','quality','sensitivity','composite')}
     report['anchoring'] = (_anchoring(eng, inv)

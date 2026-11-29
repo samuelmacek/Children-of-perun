@@ -1,9 +1,61 @@
 """Read-only exploration of source-owned tables."""
 from collections import Counter
+from functools import lru_cache
 import re
 import pandas as pd
 from web.api import SITUATIONS, dataset, investigate_situation, symptom_spec, dataset_symptom_rows, inventory_spec
+from web import sk
+from web.realtables import real_tables
+from drhouse.data.generator import make_raw
+from drhouse.core.loaders import clean
 
+
+def _quality_note(note):
+    """Translate the messages emitted by clean, keeping unfamiliar errors visible."""
+    patterns = [
+        (r"\[(.*?)\] (\d+) duplicate rows removed from '(.*?)'\.", r"Tabuľka \3: odstránené duplicitné riadky: \2"),
+        (r"\[(.*?)\] (\d+) missing numeric values in '(.*?)' \(ignored in aggregates\)\.", r"Tabuľka \3: chýbajúce číselné hodnoty: \2, pri agregáciách sa ignorujú"),
+        (r"\[(.*?)\] (\d+) rows in '(.*?)' with unparseable time dropped\.", r"Tabuľka \3: odstránené riadky s nečitateľným časom: \2"),
+        (r"\[(.*?)\] (\d+) ambiguous timestamps in '(.*?)' dropped\.", r"Tabuľka \3: odstránené nejednoznačné časové údaje: \2"),
+        (r"\[(.*?)\] timestamps in '(.*?)' were in (.*?); converted to local time .*", r"Tabuľka \2: časové údaje z \3 prevedené na miestny čas"),
+        (r"\[(.*?)\] table '(.*?)' is missing - observations needing it stay untested\.", r"Tabuľka \2 chýba; pozorovania, ktoré ju potrebujú, zostávajú neoverené"),
+        (r"\[(.*?)\] error processing table '(.*?)': (.*)", r"Chyba pri spracovaní tabuľky \2: \3"),
+    ]
+    for pattern, replacement in patterns:
+        if re.fullmatch(pattern, note):
+            return re.sub(pattern, replacement, note)
+    return note
+
+
+@lru_cache(maxsize=16)
+def _cleaning_dataset(case, scenario, seed):
+    variant = 'obvious' if scenario == 'obvious' else 'hidden'
+    noise = 0.9 if scenario == 'noisy' else 0.3
+    raw = make_raw(case, mode=variant, seed=seed, noise=noise)
+    raw_counts = {name: len(frame) for name, frame in raw.tables.items()}
+    cleaned = clean(raw)
+    return raw_counts, cleaned
+
+
+def _pipeline(case, scenario, seed, state, active):
+    raw_counts, cleaned = _cleaning_dataset(case, scenario, seed)
+    notes = list(cleaned.quality)
+    rows = []
+    for name, frame in cleaned.tables.items():
+        duplicates = sum(int(m.group(1)) for note in notes
+                         if (m := re.search(r"\] (\d+) duplicate rows removed from '" + re.escape(name) + r"'\.", note)))
+        rows.append({'id': name, 'source': sk.SOURCES.get(cleaned.source_of(name).name, cleaned.source_of(name).name),
+                     'raw': raw_counts[name], 'cleaned': len(frame), 'duplicates': duplicates if cleaned.source_of(name).name in active else None,
+                     'missing_numeric': int(frame.select_dtypes('number').isna().sum().sum()) if cleaned.source_of(name).name in active else None})
+    records = state['report']['quality']['measurements'] if active else []
+    records = [r for r in records if set(r['sources']) <= active]
+    observations = [{'id': r['obs'], 'question': sk.QUESTIONS.get(r['obs'], r['obs']),
+                     'sources': [sk.SOURCES.get(src, src) for src in r['sources']],
+                     'reliability': r['reliability'], 'factor': r['factor'], 'group': r['group'],
+                     'unavailable': 'not_measurable' in r['flags']} for r in records]
+    visible_titles = {src.title for src in cleaned.sources.values() if src.name in active}
+    visible_notes = [n for n in notes if any(n.startswith('[' + title + ']') for title in visible_titles)]
+    return {'tables': rows, 'notes': [_quality_note(n) for n in visible_notes], 'observations': observations}
 
 def explore(identifier, step=0, disabled=None, table=None, search='', column='', value='', sort='', direction='', page=0, before=False, scope='', group_column='', group_value=''):
     if identifier not in SITUATIONS:
@@ -14,7 +66,9 @@ def explore(identifier, step=0, disabled=None, table=None, search='', column='',
     active = {s['id'] for s in state['sources'] if s['consulted'] and s['enabled']} if not before else set()
     tables = [{'id': name, 'source': ds.source_of(name).name, 'available': True, 'used': ds.source_of(name).name in active}
               for name in ds.tables if ds.source_of(name)]
-    result = {'tables': tables}
+    days = sorted({str(t.date()) for t in dataset_symptom_rows(ds)[symptom_spec(ds.case)['time']]})
+    result = {'tables': tables, 'pipeline': _pipeline(case, scenario, seed, state, active),
+              'real_tables': real_tables(SITUATIONS[identifier][0], days)}
     if table is None:
         return result
     entry = next((t for t in tables if t['id'] == table), None)

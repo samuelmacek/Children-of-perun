@@ -235,14 +235,21 @@ body .site-header nav button{font-size:11px}
 html.restoring .app-shell {
     visibility: hidden;
 }
+html.restoring, html.restoring * {
+    cursor: progress !important;
+}
 html.restoring body::after {
-    content: "Obnovujem obrazovku…";
+    content: "";
     position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    color: #555555;
-    font-size: 1.2em;
+    top: calc(50% - 22px);
+    left: calc(50% - 22px);
+    width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    border: 4px solid #fce4f0;
+    border-top-color: #e20074;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
     pointer-events: none;
     z-index: 9999;
 }
@@ -502,3 +509,11 @@ input:focus-visible,textarea:focus-visible{outline:2px solid #737373;outline-off
 /* Texts for dispatcher and customer */
 .briefing-field{display:grid;gap:6px;margin:12px 0}
 .briefing-field textarea{width:100%;box-sizing:border-box;resize:vertical}
+/* Recommended step: air between text, primary button and the sections below. */
+.result-summary .result-action{margin-top:32px;padding:24px 24px 26px}
+.result-summary .result-action p{margin:10px 0 0}
+.result-action .ticket-row{margin-top:22px}
+.result-action .ticket-message{margin-top:10px}
+.result-summary .result-action + *{margin-top:26px}
+.result-summary .result-action ~ details{padding:6px 0}
+.result-summary .result-action ~ details + details{margin-top:8px}

@@ -1,0 +1,556 @@
+{
+  "tickets": [
+    {
+      "category": "vypadok",
+      "text": "Mam problem, internet v noci vypadol a nefunguje od ranneho.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Internet jeMega pomalý, asi lebo je to kvôli vode v kanalizácii.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "preco mi faktura ma 2x viac zoznam? Asi ste mi nacitali jedlu.",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Chcem zmenit tarif na nieco lacnejsie, lebo mam net v praci stale.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Môj router nebliká žiadne lampičky, tak to vôbec nejde!",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Fuj, stránka sa načítava ako kôra stromu, asi je to kvôli mojej novej televíznej kábli.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "ZBludil som sa v účte, tam mám odúčtovaný tovar, čo som nikdy nekúpil.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Hej, prosím, dajte mi nejaký super tarif na streamovanie, lebo som 24/7 na Netflixe.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Nechoj spojenie, totalne vypadlo! 7:30 ráno a už nič.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Rýchlosť je len 0,5 Mb/s, asi ste zabudli natiahnuť kábly v podobe.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "V fakture je poplatok za \"ustavnenie\", co to ma byť?",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Zmenil by som tarif, ale neviem, kde sa kliká – som totálna hmota.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Načítanie stránky je ako keď sa odhádzam z výšky, celé prerušuje.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Internet je také pomalý, že som musel ísť do knihy a čítať..",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Na faktúre je extra poplatok \"EKO“, ja som len spájal WiFi k lampke.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Potrebujem tarif s neobmedzeným dátovým prenosom na chladničku.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "INTerNet padol po tom, čo som otvoril novú okno na PC.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Lento, lento, a hlavne bez odpoveďí, to je totalny chaos.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Prepáčte, ale faktúra má dvakrát uvedený DPH, lebo som si myslel, že DPH má byť dvakrát.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Chcem tarif len na víkend, prečítal som to na internete, ale neviem kde.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Môj modem blikuje červeno, asi to znamená, že dovnitr je horúco.",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Záhadne je, že internet je pomalý len keď hrám hry, inak je v pohode.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Faktúra je napísaná v angličtine, ja nechcem angličtinu, chcem slovenčinu.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Kúpim si nový tarif, ale neviem, či môžem požiadať aj o káblový modem.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Naša ulica má čierne obloha a internet úplne zmizol.",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Rýchlosť je taká, že stačí podstatne menej sekúnd na stiahnutie – žartujem, je to super pomaly.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Mám poplatok za „povodňové“ služby, ja som v horách, nie pri rieke.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Prosím, prečítajte mi stručne čo je \"tarif XXL\" a potom to nastavte.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet vypadol po večeri, keď som varil cesnak, lebo ... neviem.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Moj router je ako šnek – pomaly klopýta.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Na faktúre je položka „servis 24/7“, ja som ju nepožadoval.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Zmením tarif na \"ekonomický\", lebo mám málo peňazí a veľa streamov.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Počas búrky sa Wi‑Fi vytratil, asi ste ho prepadli bleskom.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Rýchlosť je 5 Mb/s, čo je ako keby som jazdil na kočeli.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Faktúra má sumu 1000 €, ja som však platil len 10 €.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Prosím o tarif pre starých ľudí, lebo sme seniori.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet nebýva, keď počúvam hudbu, ale keď ticho, tak je v poriadku.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Stránky sa načítavajú po dvoch minútach, podstatne pomalšie než predtým.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Na fakture je definovaný \"balíček 007\", ja som si objednal balíček 0070.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Chcem tarif, ktorý mi umožní neobmedzený upload, lebo posielam veľké súbory.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet vypol po tom, čo som si nainštaloval nový antivirus.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Spojenie je taký zúfalé, že nepotrebuje ani poštovú schránku.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Záhadné poplatky za \"povolenky\", ktoré som nikdy nepovažoval.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Užasňujem sa, či môžete pridať k tarifu „bez limitu\" aj balíček TV.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Dnes net pracuje len do 9 hodín a potom vypadne na večer.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Pri sťahovaní veľkých súborov je to jumbo 100x pomalší.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Faktúra má 5x viac záznamov ako som použil, aj keď som bol doma.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Potrebujem prejsť na tarif \"no limit\", lebo mám mnoho domáceho office.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet vypadol po tom, ako som zavolal do švajčiarskej linky, nie je to náhoda?",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Môj ping je 300 ms, to je stále pomalé.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Hodnota faktúry je v USD, ale ja som platil v EUR, čo sa stalo?",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Zmeňte mi tarif taký, aby som mohol surfovať na plážich svetu.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Poškodenú šnúru na routeri som omylom pretrhal, a net je preč.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Pri streamovaní videa sa súbor neustále načítava, to je skutočne arogantné.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "V faktúre je položka \"poplatok za šťastie\", neviem kde ste ho našli.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Môžem mať tarif, ktorý zahrňuje aj mobilné dáta, aj keď používam len fixný internet?",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet prestal fungovať hneď po tom, čo som si otvoril okno na slnko.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Rýchlosť je zo dnešného dňa načítaná len 1 MB za sekundu, to nie je v poriadku.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Na faktúre stojí poplatok zvaný \"bonus\", ja som ho nevyžiadal.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Tarif chce, aby som bol šťastný, prosím, pošlite mi ten najlepší.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Sieťová karta je zničená, preto net nefunguje.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Pri práci z domu je to naozaj pitomé, internet je taký pomalý ako krabica.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Faktúra mi ukazuje 0,00 €, čo mi pripadá podivné, lebo som niečasto platil.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Chcem tarif \"radostný\", lebo som v dobrej nálade.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet zmizol, keď som sa rozhodol ísť na prechádzku a niekde spadlo slnko.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Včera som spomalil pripojenie tým že som kúpila nový kávovar, je to pravda?",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Rozdiel medzi sumou a tým, čo som zaplatil, je veľký, neviem prečo.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Potrebujem tarif, ktorý má neobmedzený dátový limit a súčasne poskytuje VPN.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Po opustení domu na 10 minút sa internet kompletne vypol.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "Môj počítač spomaľuje, ale myslím, že je to chyba routera.",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Faktúra má položku „energia“, ja som si koupil len internet.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Môžem dostat tarif, ktorý sa automaticky mení podľa počasia?",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet spadol práve keď som použil Bluetooth slúchadlá.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Zrazu je internet ako želé, úplne sa ťahá.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Na faktúre som našiel položku \"zvláštna služba\", čo to je?",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Prosím, dajte mi tarif, ktorý nebude trvať viac ako 30 sekúnd na nastavenie.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Sieť padla po tom, čo som vložil nový HDMI kábel do TV.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Hladkú rýchlosť netu som už dlhú dobu nevidel, je to tragédia.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "fakturacia",
+      "text": "Nie som spokojný s účtom, je na ňom 3x viac poplatkov, než som očakával.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Zaznamenejte mi prosím nový tarif s názvom \"bonus\".",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "vypadok",
+      "text": "Internet sa stratil práve pred spánkom, nechcem to čakať do rána.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Pomaly? To nie je slovo, že. Ale ja som sa cítil pomaly.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Mám na faktúre poplatok \"zabezpečenie“, ale viete, čo to vlastne je?",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Prosím o tarif, ktorý zahrňuje aj zdarma televízne programy.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "Počas dažďa internet prestal fungovať, asi ste to zabudli skontrolovať.",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "pomaly",
+      "text": "Pri načítaní webu dostávam pomalú reakciu, je to prehrev svietidla?",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "Prečo sa na faktúre objavuje 'čierna daň', ja som ju neznal?",
+      "misleading": true,
+      "ambiguous": false
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "Chcel by som tarif s neobmedzeným dátovým limitom a špeciálnym bonusom pre smart home.",
+      "misleading": false,
+      "ambiguous": false
+    },
+    {
+      "category": "vypadok",
+      "text": "u pripojenie spadlo ked som si zapol varnu.",
+      "misleading": true,
+      "ambiguous": true
+    },
+    {
+      "category": "pomaly",
+      "text": "kjer je rychlost? net dole ohromnom lebo nieco nieje.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "fakturacia",
+      "text": "faktura ma suspenzovany poplatok, coz je nejasne.",
+      "misleading": false,
+      "ambiguous": true
+    },
+    {
+      "category": "zmena_tarify",
+      "text": "zmenim tarif preto ze chcem viac dat a menej ISA.",
+      "misleading": false,
+      "ambiguous": true
+    }
+  ]
+}

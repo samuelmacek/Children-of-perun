@@ -88,8 +88,8 @@ function evidence(root,state_){
   output.replaceChildren();
   if(data.mode==='SYNTHETIC')output.append(text('p','SYNTETICKÉ DEMO DÁTA: nejde o skutočné počasie ani skutočné výstrahy.','ticket-message error'));
   const engine=data.engine;let verdict;
-  if(!engine||!engine.bound?.length)verdict='Externé dáta sú zobrazené ako kontext; tento typ incidentu ich nevyužíva vo výpočte.';
-  else if(!engine.changed)verdict='Externé dáta potvrdili doterajší záver, pravdepodobnosti sa nezmenili.';
+  if(!engine||!engine.bound?.length)verdict='Externé dáta záver nezmenili a nevstúpili do výpočtu; zobrazujú sa ako kontext.';
+  else if(!engine.changed)verdict='Externé dáta záver nezmenili.';
   else verdict='Externé dáta zmenili výpočet.';
   const box=el('div','ticket-card ticket-next-step',text('h3','Vplyv na diagnózu'),text('p',verdict));
   if(engine?.changed){(engine.posterior_diff||[]).slice(0,3).forEach(d=>box.append(text('p',(names[d.hypothesis]||d.hypothesis)+': '+Math.round(d.before*100)+' % → '+Math.round(d.after*100)+' %')))}
@@ -310,15 +310,23 @@ function ticketBox(place){
  const headers=()=>({'X-User':'samko','X-Role':$('ticket-role').value,'X-Project':'demo'}),tag='(miesto '+place.id+')';
  const load=async()=>{
   try{const response=await fetch('/api/tickets',{headers:headers()});if(!response.ok)throw Error();const here=(await response.json()).filter(t=>(t.description||'').includes(tag));
-   listing.replaceChildren(...(here.length?here.reverse().map(t=>button('#'+t.id+' '+t.title+(t.status==='CLOSED'?' · uzavretý':''),()=>window.DrTickets.openTicket(t.id),'ticket-card ticket-item')):[text('p','Zatiaľ žiadny ticket pre toto miesto.','ticket-note')]))}
+   // Show what the reporter wrote, not the technical place line, plus state and age.
+   const STATE={OPEN:'otvorený',IN_PROGRESS:'rieši sa',RESOLVED:'vyriešený',CLOSED:'uzavretý',CANCELLED:'zrušený',ARCHIVED:'archivovaný'};
+   const age=iso=>{const h=Math.round((Date.now()-new Date(iso))/3600000);return !Number.isFinite(h)?'':h<1?'pred chvíľou':h<24?'pred '+h+' h':'pred '+Math.round(h/24)+' d'};
+   const note=t=>(t.description||'').split('\n').filter(line=>!line.startsWith('Miesto:')).join(' ').trim();
+   listing.replaceChildren(...(here.length?here.reverse().map(t=>{const b=button(undefined,()=>window.DrTickets.openTicket(t.id),'ticket-card ticket-item');
+     b.append(el('span','ticket-item-main',text('strong','#'+t.id+' '+t.title),text('span',[STATE[t.status]||t.status,age(t.created_at),note(t)||'bez popisu od nahlasovateľa'].filter(Boolean).join(' · '),'ticket-next')));return b}):[text('p','Zatiaľ žiadny ticket pre toto miesto.','ticket-note')]))}
   catch(e){listing.replaceChildren(text('p','Tickety potrebujú bežiaci server.','ticket-note'))}
  };
  const where=(selectedPart?selectedPart+', ':'')+place.name;
  const title=node('input');title.value='Výpadok internetu, '+where;title.maxLength=300;title.setAttribute('aria-label','Názov poruchy');
- const detail=node('textarea');detail.rows=2;detail.placeholder='Ulica, od kedy, koľko zákazníkov';detail.setAttribute('aria-label','Podrobnosti poruchy');
+ // Typical symptoms, so a report says what is wrong instead of a generic outage.
+ const kind=node('select');kind.setAttribute('aria-label','Druh poruchy');['Výpadok internetu','Pomalý internet večer','Internet vypadáva a znova nabieha','Slabý mobilný signál','Vypadávajú hovory','Bez televízie'].forEach(v=>{const o=node('option',v);o.value=v;kind.append(o)});
+ kind.onchange=()=>{title.value=kind.value+', '+where};
+ const detail=node('textarea');detail.rows=3;detail.placeholder='Napríklad: od pondelka každý večer okolo 18:00, Kvetná 5 až 12, hlásia štyria zákazníci';detail.setAttribute('aria-label','Podrobnosti poruchy');
  const send=node('button','Zapísať poruchu','primary');send.type='submit';
  const message=node('p',undefined,'ticket-message error');message.setAttribute('role','alert');
- const form=el('form','ticket-form',title,detail,el('div','ticket-row',send),message);
+ const form=el('form','ticket-form',kind,title,detail,el('div','ticket-row',send),message);
  form.onsubmit=async e=>{e.preventDefault();message.textContent='';if(!title.value.trim()){message.textContent='Napíšte názov poruchy.';return}send.disabled=true;
   const description=['Miesto: '+[where,place.district?'okres '+place.district:'',place.region?place.region+' kraj':''].filter(Boolean).join(', ')+' '+tag,detail.value.trim()].filter(Boolean).join('\n');
   try{const response=await fetch('/api/tickets',{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({title:title.value.trim(),description})});

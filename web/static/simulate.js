@@ -88,7 +88,7 @@ async function open(){
   try{const result=await get('/api/simulate/start?'+new URLSearchParams({network:network.value,cause:cause.value,condition:condition.value,lead:lead.value}));if(n===sequence)showResult(output,result)}
   catch(err){if(n===sequence)output.replaceChildren(text('p','Skúšku sa nepodarilo spustiť.','ticket-message error'))}
   run.disabled=false};
- root.replaceChildren(text('p','Porota vyberie poruchu. Vzniknú k nej nové náhodné dáta a systém ju diagnostikuje bez toho, aby poznal odpoveď. Ide o simulované dáta zo štyroch typov príčin, nie o dáta zo skutočnej siete.','ticket-note'),form,output);
+ root.replaceChildren(text('p','Vyberte typ siete a podmienky. Vzniknú nové dáta s poruchou a systém ju diagnostikuje bez toho, aby poznal odpoveď. Ide o simulované dáta zo štyroch typov príčin, nie o dáta zo skutočnej siete.','ticket-note'),form,output);
 }
 $('simulate-open').onclick=open;
 window.DrSimulate={open};

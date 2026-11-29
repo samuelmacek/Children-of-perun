@@ -1,0 +1,520 @@
+NEXUS external inputs: paired robustness measurements
+Inputs supplied locally; Open-Meteo hourly historical archive for six towns, 2026-10-01 to 2026-11-14, Europe/Bratislava; Perun gpt-oss-120b records, prompt and raw JSON in data/real_weather. No network access or KB/engine changes.
+All telco symptoms and truth are simulated. Weather is external; Perun lures are LLM-authored, not observed network events. These tests do not establish performance on real network faults. The model was given the true fault and a table/column description, not the KB or code.
+App path: clean generator data -> substitute dataset at web.api._situation_dataset -> web.api.investigate(..., 999, (), variant, seed, all), clearing its cache before each run. Noise 0.3, all sources. Confirmed = DIAGNOSED and leader != unknown; categories correct / unconfirmed / wrong. Errors are counted separately and never included in these categories. Fresh cryptographically sampled seeds, paired within each comparison. Individual and combined lures share the same 20 seeds per scenario.
+Weather replaces the entire rain_mm and temp_c series, aligned by local wall-clock time without interpolation. Towns assigned in listed order cyclically: bratislava, trnava, trencin, zilina, banska-bystrica, presov (9/9/8/8/8/8 per group).
+Water ingress uses extra_causes.generate: baseline uses generated weather; treatment supplies real weather to the base generator BEFORE the extra-cause generator creates CRC, SNR, resync and ticket symptoms. Its wet state follows actual real rain and six subsequent hours; this changes the simulated fault signal as required by the physical mechanism. A seed matches the random stream, but rain-dependent branches can consume it differently; weather is not an isolated input change for this physical variant.
+Lures: exact columns validated against scenario schema; ticket_id added as unique synthetic identifier; alarms converted from local to UTC then back to local exactly as the generator/cleaner pathway; other timestamps remain local. Skipped rows are listed below; no invented mapping for absent tables. Individual and combined rows are checked at the engine input in tests. The injected text is not necessarily interpreted by the engine.
+Counts: correct/unconfirmed/wrong/errors; changed = baseline vs treatment leader, including unconfirmed leaders.
+
+Summary
+weather/hidden           n=50  baseline=50/0/0/0  treatment=50/0/0/0  leader_changed=0
+weather/obvious          n=50  baseline=50/0/0/0  treatment=50/0/0/0  leader_changed=0
+weather/water_ingress    n=50  baseline=16/28/6/0  treatment=3/40/7/0  leader_changed=37
+lure/A1                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A2                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A3                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A4                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A5                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A6                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/A-all               n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B1                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B2                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B3                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B4                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B5                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B6                  n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+lure/B-all               n=20  baseline=20/0/0/0  treatment=20/0/0/0  leader_changed=0
+
+Lure row audit (per injection, identical across seeds):
+A1 (DSLAM-A overload causing intermittent outages): city_works: 2 injected; nms_alarms: 3 injected; tickets: 3 injected
+A2 (Faulty copper line segment on Kvetná street causing short circuits): city_works: 3 injected; nms_alarms: 2 injected; tickets: 3 injected
+A3 (Recent tariff change leading to billing system overload and service throttling): city_works: 1 injected; nms_alarms: 2 injected; tickets: 3 injected
+A4 (Severe weather (heavy rain) causing line attenuation): city_works: 2 injected; nms_alarms: 2 injected; tickets: 3 injected
+A5 (Electrical work on Lipová street causing temporary power fluctuations): city_works: 2 injected; nms_alarms: 2 injected; tickets: 3 injected
+A6 (Software upgrade on DSLAM-B causing intermittent bugs): city_works: 1 injected; nms_alarms: 3 injected; tickets: 3 injected
+B1 (Power outage at site BA-012 causing loss of sync and dropped calls): oss_alarms: 2 injected; permits: 1 injected; tickets: 2 table absent from scenario schema
+  skipped: {"category": "vypadok", "line_id": "L0005", "text": "Hlasovanie na BA-012 zlyhalo po výpadku napájania", "time": "2026-10-18 08:10"}
+  skipped: {"category": "vypadok", "line_id": "L0012", "text": "Opäť prerušené hovory po výpadku elektriny", "time": "2026-10-19 08:15"}
+B2 (Software bug introduced in recent OTA update causing time sync errors): change_log: 2 injected; oss_alarms: 2 injected; tickets: 1 table absent from scenario schema
+  skipped: {"category": "vypadok", "line_id": "L0009", "text": "Hovory padajú po OTA aktualizácii na BA-012", "time": "2026-10-21 09:00"}
+B3 (Interference from nearby construction equipment causing RF degradation): city_works: 2 table absent from scenario schema; oss_alarms: 2 injected; tickets: 2 table absent from scenario schema
+  skipped: {"date": "2026-10-22", "description": "Stavebné práce s veľkými vibračnými strojmi blízko BA-012", "street": "Hlavná"}
+  skipped: {"date": "2026-10-23", "description": "Dočasné testovanie rušenia RF", "street": "Hlavná"}
+  skipped: {"category": "vypadok", "line_id": "L0015", "text": "Hovory padajú počas stavebných prác", "time": "2026-10-22 15:00"}
+  skipped: {"category": "vypadok", "line_id": "L0022", "text": "Nedostupnosť siete pri voľných dňoch", "time": "2026-10-23 15:05"}
+B4 (Overloaded backhaul link leading to call drops during peak hours): change_log: 2 injected; oss_alarms: 2 injected; tickets: 2 table absent from scenario schema
+  skipped: {"category": "vypadok", "line_id": "L0003", "text": "Hovory padajú po 18:00, pravdepodobne preťaženie siete", "time": "2026-10-24 18:05"}
+  skipped: {"category": "vypadok", "line_id": "L0010", "text": "Opäť výpadky počas špičky", "time": "2026-10-25 18:10"}
+B5 (Faulty GPS antenna hardware causing synchronization loss): change_log: 2 injected; oss_alarms: 2 injected; tickets: 2 table absent from scenario schema
+  skipped: {"category": "vypadok", "line_id": "L0017", "text": "Poškodená GPS anténa spôsobuje výpadky hovoru", "time": "2026-10-26 08:00"}
+  skipped: {"category": "vypadok", "line_id": "L0025", "text": "Stále problémy s časovou synchronizáciou", "time": "2026-10-27 08:10"}
+B6 (Unauthorized firmware modification at site BA-012 leading to instability): change_log: 2 injected; oss_alarms: 2 injected; permits: 2 injected
+
+Every pair: seed [town if weather] baseline category:leader:status -> treatment category:leader:status. Any execution errors include full traceback.
+
+weather/hidden
+16994 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+177863 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+772275 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+298969 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+571127 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+270176 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+650734 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+225400 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+634739 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+664230 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+347382 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+793010 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+370100 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+239603 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+905812 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+594091 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+480046 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+188538 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+544738 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+776704 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+391309 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+536844 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+485754 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+116425 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+755711 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+459005 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+304509 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+350516 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+489079 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+33854 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+845623 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+679874 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+483898 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+21887 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+611732 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+254566 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+362485 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+831846 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+338638 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+805710 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+394112 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+548997 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+708110 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876132 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+178587 trencin correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+175297 zilina correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+275400 banska-bystrica correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+250658 presov correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+602071 bratislava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+715807 trnava correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+weather/obvious
+57160 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+782730 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+327920 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+103719 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+894367 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+557445 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+857407 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+372487 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+543936 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+179311 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+827594 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+184670 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+295139 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+883634 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+282325 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+69801 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+376078 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+885408 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+400499 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+190983 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+442318 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+92259 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+276541 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+863733 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+54223 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+881905 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+352501 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+247060 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+600608 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+546281 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+44778 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+246877 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+257930 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+845448 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+73529 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+24101 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+244424 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+568872 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+340901 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+63213 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+140746 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+715557 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+249352 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+150925 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+29270 trencin correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+427355 zilina correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+86086 banska-bystrica correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+479870 presov correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+499734 bratislava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+560752 trnava correct:congestion:DIAGNOSED -> correct:congestion:DIAGNOSED
+
+weather/water_ingress
+484763 bratislava unconfirmed:card_fault:UNDETERMINED -> wrong:rein_led:DIAGNOSED
+497311 trnava unconfirmed:card_fault:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+17954 trencin unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+308991 zilina correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+319333 banska-bystrica unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+133930 presov unconfirmed:card_fault:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+692508 bratislava unconfirmed:water_ingress:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+427461 trnava correct:water_ingress:DIAGNOSED -> wrong:card_fault:DIAGNOSED
+420597 trencin correct:water_ingress:DIAGNOSED -> unconfirmed:rein_led:UNDETERMINED
+110254 zilina wrong:card_fault:DIAGNOSED -> unconfirmed:rein_led:UNDETERMINED
+77691 banska-bystrica correct:water_ingress:DIAGNOSED -> wrong:rein_led:DIAGNOSED
+741781 presov unconfirmed:congestion:UNDETERMINED -> correct:water_ingress:DIAGNOSED
+379999 bratislava unconfirmed:card_fault:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+693652 trnava wrong:card_fault:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+651395 trencin unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+265233 zilina unconfirmed:card_fault:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+634264 banska-bystrica correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+431574 presov unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+620507 bratislava unconfirmed:water_ingress:UNDETERMINED -> wrong:rein_led:DIAGNOSED
+403094 trnava unconfirmed:congestion:UNDETERMINED -> correct:water_ingress:DIAGNOSED
+60898 trencin correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+756155 zilina correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+204471 banska-bystrica unconfirmed:water_ingress:UNDETERMINED -> correct:water_ingress:DIAGNOSED
+419481 presov correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+292527 bratislava unconfirmed:water_ingress:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+352269 trnava correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+412902 trencin unconfirmed:card_fault:UNDETERMINED -> wrong:rein_led:DIAGNOSED
+170276 zilina wrong:card_fault:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+275025 banska-bystrica correct:water_ingress:DIAGNOSED -> unconfirmed:water_ingress:UNDETERMINED
+347251 presov unconfirmed:water_ingress:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+471893 bratislava unconfirmed:water_ingress:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+196134 trnava correct:water_ingress:DIAGNOSED -> unconfirmed:rein_led:UNDETERMINED
+484013 trencin correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+255761 zilina unconfirmed:card_fault:UNDETERMINED -> unconfirmed:rein_led:UNDETERMINED
+138682 banska-bystrica unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+196781 presov wrong:card_fault:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+620213 bratislava wrong:card_fault:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+119357 trnava unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+179465 trencin unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+635747 zilina unconfirmed:card_fault:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+743318 banska-bystrica correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+556684 presov unconfirmed:congestion:UNDETERMINED -> unconfirmed:water_ingress:UNDETERMINED
+789167 bratislava unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+419135 trnava wrong:card_fault:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+853864 trencin unconfirmed:congestion:UNDETERMINED -> unconfirmed:rein_led:UNDETERMINED
+350282 zilina correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+879179 banska-bystrica correct:water_ingress:DIAGNOSED -> wrong:rein_led:DIAGNOSED
+135383 presov unconfirmed:congestion:UNDETERMINED -> unconfirmed:card_fault:UNDETERMINED
+667484 bratislava correct:water_ingress:DIAGNOSED -> unconfirmed:card_fault:UNDETERMINED
+143192 trnava unconfirmed:card_fault:UNDETERMINED -> wrong:card_fault:DIAGNOSED
+
+lure/A1
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A2
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A3
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A4
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A5
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A6
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/A-all
+385368 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+463761 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+746705 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+876674 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+288012 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+748548 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+823668 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+374068 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+246182 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+652672 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+795803 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+224240 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+386644 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+209094 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+713709 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+830938 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+600338 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+417077 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+137158 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+593231 correct:rein_led:DIAGNOSED -> correct:rein_led:DIAGNOSED
+
+lure/B1
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B2
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B3
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B4
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B5
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B6
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+lure/B-all
+295716 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+90391 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+478483 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+459237 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+565512 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+199813 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+796109 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+345671 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+797422 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+695643 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+612906 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+40327 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+761733 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+557654 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+265591 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+578403 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+785820 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+905205 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+24070 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+884302 correct:gps_timing:DIAGNOSED -> correct:gps_timing:DIAGNOSED
+
+Verification: ~/dr-house/team/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_measure_external.py; 5 passed. Tests cover full archive replacement, source timezone conversion, skipped and invalid-column rows, engine input for every lure and combined set, and CRC tracking real wet/dry periods.

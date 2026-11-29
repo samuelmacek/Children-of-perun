@@ -36,7 +36,7 @@
     values.forEach(value=>{content.append(element('p',value));lines.push(value)});
    };
    add('Incident',[investigation?.title||saved[0]]);
-   add('Príčina',[report?(report.status==='DIAGNOSED'?'Potvrdená príčina: ':'Príčina nie je potvrdená. Vedúca hypotéza: ')+(report.verdict_name||'neuvedená'):'Výsledok vyšetrovania sa nepodarilo načítať.']);
+   add('Príčina',[report?(report.status==='DIAGNOSED'?'Príčina podložená modelom, overiť v teréne: ':'Príčina nie je potvrdená. Vedúca hypotéza: ')+(report.verdict_name||'neuvedená'):'Výsledok vyšetrovania sa nepodarilo načítať.']);
    const support=Array.isArray(report?.support)?report.support:[];
    add('Najsilnejšie dôkazy',support.slice().sort ( (a,b)=>(Number(b.llr)||0)-(Number(a.llr)||0)).slice(0,3).map(x=>x.text+(x.why_supports?' '+x.why_supports:'')));
    if(route){
