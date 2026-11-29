@@ -1,0 +1,16 @@
+# Render Blueprint. Perun keys are deliberately not listed: the public URL has no login,
+# so anyone could spend them. Without them the app runs without the LLM text.
+# The free plan has no persistent disk: tickets reset on every restart or deploy.
+services:
+  - type: web
+    name: nexus-demo
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m web.server
+    healthCheckPath: /
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
