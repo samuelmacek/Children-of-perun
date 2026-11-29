@@ -16,6 +16,7 @@
         .rv-badge-yes{background:${ACCENT};}
         .rv-badge-no{background:${GRAY};}
         .rv-details{margin-top:8px;}
+        .rv-why{font-size:12px;color:#444444;margin:4px 0 0;line-height:1.45;}
         .rv-plot{width:100%;min-height:320px;margin-top:20px;}
         .rv-container .rv-grid{margin-top:12px;}
         .rv-track{background:#eee;border-radius:4px;margin-bottom:8px;}
@@ -148,6 +149,14 @@
                     const fill=document.createElement("div"); fill.style.cssText="height:8px;border-radius:4px;background:"+color+";width:"+Math.min(100,val)+"%";
                     track.appendChild(fill); card.append(l,track);
                 });
+            }
+
+            // A supporting "No" gets an explicit explanation from the expects table.
+            if(item.why_supports){
+                const why=document.createElement("p");
+                why.className="rv-why";
+                why.textContent=item.why_supports;
+                card.appendChild(why);
             }
 
             // Full original text in <details>

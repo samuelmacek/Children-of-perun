@@ -1,1 +1,1 @@
-{"counts": {"available": false, "reason": "V denných údajoch chýbajú dni; bez úplného radu nemožno predpoveď spoľahlivo overiť."}, "onset": {"available": false, "backtest": {"n": 25, "model_mae": 10.4, "last_mae": 4.8, "sun_mae": 22.28}, "reason": "Metóda neprekonala oba jednoduché základy; čas začiatku nezobrazujeme."}}
+{"counts": {"available": false, "reason": "V denných údajoch chýbajú dni; bez úplného radu nemožno predpoveď spoľahlivo overiť."}, "onset": {"available": false, "reason": "Najprv treba preveriť diagnostiku liniek aj údaje o slnku."}}
