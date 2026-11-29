@@ -26,6 +26,7 @@ window.DrAnalytics=(()=>{
   svg.append(r);return r;
  }
  function dateLabel(value){return value?String(value).slice(5).replace('-','. '):''}
+ function dateTime(value){const m=String(value||'').match(/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d:\d\d)/);return m?`${+m[3]}. ${+m[2]}. ${m[1]} ${m[4]}`:String(value||'neurčený')}
 
  function kpis(head,a,d,opts){
   const items=[
@@ -42,40 +43,42 @@ window.DrAnalytics=(()=>{
  }
 
  function timing(box,a,d,opts){
-  const sec=section(box,'Čo sa stalo a kedy','Vývoj príznaku a porovnanie s kontrolnou skupinou. Počty sú opisné, nie dôkaz príčiny.');
+  const sec=section(box,'Čo sa stalo a kedy','Počty sú opisné, nie dôkaz príčiny.');
   if(!a.timing.daily.length){empty(sec,'Zdroj príznaku ešte nebol preverený alebo neobsahuje záznamy.');return}
   const onset=a.timing.onset?String(a.timing.onset).slice(0,10):'';
   const daily=a.timing.daily, max=Math.max(...daily.map(x=>x.count));
-  const svg=chart(sec,'Príznak po dňoch',`Spolu ${fmt(a.timing.records)} ${a.timing.unit}; začiatok ${onset||'neurčený'}.`,210);
+  const svg=chart(sec,'Príznak po dňoch','Kliknutím na stĺpec otvoríte záznamy daného dňa.',210);
   const width=760/Math.max(1,daily.length), startX=55;
   daily.forEach((row,i)=>{
    const x=startX+i*width, height=110*row.count/max;
    bar(svg,x,150-height,width-2,height,'#e20074',`${row.date}: ${row.count} ${a.timing.unit}`,()=>opts.open({title:'Príznak '+row.date,rows:(d.records||[]).filter(r=>r.date===row.date).map(r=>({Čas:r.time,Entita:r.entity,Detail:r.detail}))}));
-   if(daily.length<=15||i===0||i===daily.length-1||i%Math.ceil(daily.length/6)===0)node(svg,{x,y:174,'font-size':12},dateLabel(row.date));
+   const every=Math.ceil(daily.length/6);if(daily.length<=15||i===daily.length-1||(i%every===0&&daily.length-1-i>=every/2))node(svg,{x,y:174,'font-size':12},dateLabel(row.date));
   });
   node(svg,{x:10,y:24},max);node(svg,{x:18,y:154},'0');svg.append(s('line',{x1:50,y1:150,x2:840,y2:150,stroke:'#dddddd','stroke-width':2}));
-  if(onset){const index=daily.findIndex(x=>x.date===onset);if(index>=0){const x=startX+(index+.5)*width;svg.append(s('line',{x1:x,y1:20,x2:x,y2:150,stroke:'#333333','stroke-dasharray':'4 4'}));node(svg,{x:startX,y:196},'Začiatok: '+onset)}}
+  if(onset){const index=daily.findIndex(x=>x.date===onset);if(index>=0){const x=startX+(index+.5)*width;svg.append(s('line',{x1:x,y1:20,x2:x,y2:150,stroke:'#333333','stroke-dasharray':'4 4'}))}}
 
+  }
+ function timingDetail(more,a,d,opts){
+  if(!a.timing.daily.length){empty(more,'Zdroj príznaku ešte nebol preverený alebo neobsahuje záznamy.');return}
   const hourly=a.timing.hourly;
-  if(hourly.length){const hmax=Math.max(...hourly.map(x=>x.count)),hs=chart(sec,'Príznak počas dňa','Počet záznamov podľa hodiny; kliknutím otvoríte záznamy danej hodiny.',200),w=760/24;
+  if(hourly.length){const hmax=Math.max(...hourly.map(x=>x.count)),hs=chart(more,'Príznak počas dňa','Počet záznamov podľa hodiny; kliknutím otvoríte záznamy danej hodiny.',200),w=760/24;
    hourly.forEach(row=>{const x=55+row.hour*w,height=90*row.count/hmax;bar(hs,x,140-height,w-2,height,'#8f004a',`${row.hour}:00 · ${row.count}`,()=>opts.open({title:'Príznak o '+row.hour+':00',rows:(d.records||[]).filter(r=>r.time.slice(11,13)===String(row.hour).padStart(2,'0')).map(r=>({Čas:r.time,Entita:r.entity,Detail:r.detail}))}))});
    for(let hour=0;hour<24;hour+=3)node(hs,{x:55+hour*w,y:168,'font-size':12},String(hour).padStart(2,'0'));
   }
   const control=a.timing.control;
   if(control.available&&control.rows.length){
-   const cs=chart(sec,'Dotknuté a nedotknuté v tých istých hodinách',control.metric_label+'. Kontrolná skupina sú entity bez záznamu príznaku; kliknutím otvoríte zdroj.',230);
+   const cs=chart(more,'Dotknuté a nedotknuté v tých istých hodinách',control.metric_label+'. Kontrolná skupina sú entity bez záznamu príznaku; kliknutím otvoríte zdroj.',230);
    const values=control.rows.flatMap(x=>[x.affected,x.other]).filter(x=>x!==null);
    const hi=Math.max(...values),lo=Math.min(...values),y=v=>190-(v-lo)*140/((hi-lo)||1),x=index=>60+index*700/(Math.max(1,control.rows.length-1));
    [['affected','#e20074'],['other','#777777']].forEach(([key,color])=>{const pts=control.rows.map((row,i)=>`${x(i)},${y(row[key]||0)}`);if(pts.length>1)cs.append(s('polyline',{points:pts.join(' '),fill:'none',stroke:color,'stroke-width':2}));control.rows.forEach((row,i)=>{if(row[key]===null)return;action(s('circle',{cx:x(i),cy:y(row[key]),r:4,fill:color}),()=>opts.open({table:control.table}),`${row.hour}:00 · ${row[key]}`)})});
    node(cs,{x:55,y:220},'● Dotknuté',{fill:'#e20074'});node(cs,{x:220,y:220},'● Nedotknuté',{fill:'#777777'});
    control.rows.forEach((row,i)=>{if(i%3===0)node(cs,{x:x(i),y:214,'font-size':11},String(row.hour).padStart(2,'0'))});
-  }else{empty(sec,control.reason||'Porovnanie s kontrolnou skupinou nie je dostupné.')}
+  }else{empty(more,control.reason||'Porovnanie s kontrolnou skupinou nie je dostupné.')}
  }
 
  function who(box,a,opts){
   const sec=section(box,'Koho to zasiahlo','Počet a podiel dotknutých v skupine, podiel na všetkých dotknutých a podiel skupiny v populácii. Kliknutím otvoríte evidenciu skupiny.');
   if(!a.who.available){empty(sec,a.who.reason);return}
-  sec.append(h('p',`Dotknutých ${fmt(a.who.total_affected)} z ${fmt(a.who.population)} entít v evidencii.`,'analytics-note'));
   a.who.attributes.forEach(attribute=>{
    const part=h('div',undefined,'analytics-part');part.append(h('h3',attribute.label));
    const wrap=scrollTable(part),table=h('table'),head=h('thead'),hr=h('tr');
@@ -115,7 +118,7 @@ window.DrAnalytics=(()=>{
  function scoreChart(box,a,opts){
   const history=a.why.scores||[], suspects=a.why.hypotheses||[];
   if(!history.length||!suspects.length){empty(box,'Vývoj skóre chýba: zatiaľ nebol vykonaný žiadny krok vyšetrovania.');return}
-  const height=60+suspects.length*46, svg=chart(box,'Vývoj skóre po krokoch',`Vedie ${a.why.leader.name} so skóre ${a.why.leader.score} %. Kliknutím na krok otvoríte jeho dôkazy.`,height);
+  const height=60+suspects.length*46, svg=chart(box,'Vývoj skóre po krokoch','Kliknutím na krok otvoríte jeho dôkazy.',height);
   suspects.forEach((hyp,index)=>{
    const y=26+index*46;node(svg,{x:0,y:y},hyp.name);
    const pts=history.map((step,i)=>{const value=step.scores[hyp.id]||0;return [350+(history.length===1?0:i*460/Math.max(1,history.length-1)),y+30-value*.22]});
@@ -171,10 +174,9 @@ window.DrAnalytics=(()=>{
  }
 
  function next(box,a,opts){
-  const sec=section(box,'Čo ďalej',a.notes.quality);
-  sec.append(h('p',`Fáza: ${a.phase_label}. ${a.next_action}`));
+  const sec=section(box,'Čo by zmenilo záver a čo robiť',a.notes.quality);
+  sec.append(h('p',`Fáza: ${a.phase_label}.`));
   const decision=a.next.decision||{}, overturn=decision.overturn||{};
-  sec.append(h('h3','Čo by zmenilo záver'));
   const scenarios=overturn.scenarios||[];
   if(!scenarios.length)sec.append(h('p','Žiadne meranie by podľa dostupných údajov záver neprevrátilo.','analytics-note'));
   scenarios.slice(0,10).forEach(row=>{const text=`${row.question}: dnes ${row.value===true?'áno':row.value===false?'nie':'nezistené'}${row.flips?' → záver by sa zmenil na '+row.new_leader_name:''}`;sec.append(button(text,()=>opts.open({table:row.table}),text))});
@@ -189,29 +191,29 @@ window.DrAnalytics=(()=>{
   const link=h('a','Stiahnuť analytickú správu','primary');link.href=opts.reportUrl;link.setAttribute('download','nexus-analyza.md');sec.append(link);
  }
 
- function routeSection(root,d,opts){
-  const sec=section(root,'Trasa spojenia','Ukážková trasa, nie skutočná sieť operátora. Miesto príčiny sa zvýrazní iba po potvrdení záveru; inak zostáva podozrivé.');
-  if(d.case==='churn_sms'){empty(sec,'Pre odchody zákazníkov sa trasa spojenia nezobrazuje: dátový model nemá prenosovú topológiu ani súradnice.');return}
-  const holder=h('div',undefined,'route-map-frame');sec.append(holder);
-  if(!opts.routeUrl||!window.DrRouteMap){empty(sec,'Trasu sa nepodarilo načítať.');return}
-  fetch(opts.routeUrl).then(r=>{if(!r.ok)throw Error();return r.json()}).then(route=>{
-   window.DrRouteMap.render(holder,route,{compact:true,onPick:()=>{if(opts.incidentId)window.DrRouteScreen?.open(opts.incidentId)}});
-   const link=button('Otvoriť celú trasu a súvislosti',()=>window.DrRouteScreen?.open(opts.incidentId));sec.append(link);
-  }).catch(()=>empty(sec,'Trasu sa nepodarilo načítať. Ostatné časti analýzy zostávajú dostupné.'));
- }
  function render(head,root,d,opts){
   head.replaceChildren();root.replaceChildren();
   if(!d){empty(root,'Najprv vyberte situáciu v prehľade.');return}
   const a=d.analytics;
   if(!a){empty(root,'Analytické údaje sa nepodarilo načítať.');return}
-  kpis(head,a,d,opts);
-  routeSection(root,d,opts);
+  const answers=[
+   ['Čo sa stalo',a.timing.records?`${fmt(a.timing.records)} ${a.timing.unit}; začiatok ${a.timing.onset?dateTime(a.timing.onset):'neurčený'}.`:'Záznamy príznaku nie sú dostupné.'],
+   ['Koho to zasiahlo',a.who.available?`Dotknutých ${fmt(a.who.total_affected)} z ${fmt(a.who.population)} ${({line_id:'liniek',cell_id:'buniek',customer_id:'zákazníkov'})[d.inventory_key]||'položiek'} v evidencii.`:'Údaje o dotknutých nie sú dostupné.'],
+   ['Prečo',a.why.leader?`${d.report&&d.report.status==='DIAGNOSED'?'Potvrdená príčina':'Nepotvrdené podozrenie'}: ${a.why.leader.name} (skóre modelu ${a.why.leader.score} %).`:'Príčina zatiaľ nie je určená.'],
+   ['Čo ďalej',(d.report&&d.report.status==='DIAGNOSED'&&d.action)||a.next_action||'Ďalší krok nie je dostupný.']
+  ];
+  answers.forEach(([title,value])=>{const card=h('section',undefined,'analytics-answer');card.append(h('h2',title),h('p',value));head.append(card)});
+  if(opts.incidentId)root.append(button('Zobraziť trasu na mape →',()=>window.DrRouteScreen?.open(opts.incidentId),'analytics-route-link'));
   timing(root,a,d,opts);
-  who(root,a,opts);
-  concurrence(root,a,opts);
-  const why=section(root,'Prečo','Modelové skóre, dôkazy, pokrytie, kvalita a citlivosť. Poradie sa môže zmeniť po preverení ďalších zdrojov.');
-  scoreChart(why,a,opts);matrix(why,a,opts);coverage(why,a,opts);quality(why,a,opts);sensitivity(why,a,opts);
-  next(root,a,opts);
+  const detail=(title,fill)=>{const box=h('details',undefined,'analytics-details analytics-disclosure');box.append(h('summary',title));root.append(box);fill(box)};
+  detail('Koho to zasiahlo',box=>who(box,a,opts));
+  detail('Prečo tento záver',box=>{scoreChart(box,a,opts);coverage(box,a,opts)});
+  detail('Priebeh v čase',box=>{timingDetail(box,a,d,opts);concurrence(box,a,opts)});
+  detail('Pre odborníkov',box=>{
+   box.append(h('p','Analýza vychádza iba z preverených zdrojov. Skóre vyjadruje hodnotenie modelu a po ďalšom preverení sa môže zmeniť.','analytics-note'));
+   sensitivity(box,a,opts);next(box,a,opts);matrix(box,a,opts);quality(box,a,opts);
+   const forecast=h('section',undefined,'prediction');forecast.id='prediction';box.append(forecast);
+  });
  }
  return {render};
 })();

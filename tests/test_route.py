@@ -128,11 +128,13 @@ def test_one_shared_map_component_is_used_everywhere():
     assert 'window.DrMap.tileMap' in overview
     assert 'DrRouteMap.render' in app
     assert 'window.DrMap.tileMap' in route_map
-    assert 'DrRouteMap' in analytics
+    # Analysis no longer embeds its own map; it links to the shared route screen.
+    assert 'DrRouteScreen' in analytics
     page = (static / 'index.html').read_text(encoding='utf-8')
     assert 'id="route-screen"' in page
     assert '/route-map.js' in page and '/route-screen.js' in page
-    assert '© prispievatelia OpenStreetMap' in overview
+    # The attribution lives once in the shared map component; overview reuses it.
+    assert '© prispievatelia OpenStreetMap' in places
 
 
 def test_route_map_legend_and_summary_fake_dom():
@@ -174,9 +176,27 @@ def test_country_view_shares_map_and_has_layers():
 
     static = Path(__file__).resolve().parents[1] / 'web' / 'static'
     overview = (static / 'overview.js').read_text(encoding='utf-8')
+    places = (static / 'places.js').read_text(encoding='utf-8')
     assert 'window.DrMap.tileMap' in overview
     assert 'Ukážkové trasy' in overview
     assert 'Zasiahnuté územie (ukážkový odhad)' in overview
     assert 'Možné súvislosti (nepotvrdené)' in overview
     assert 'Len vybraný incident a súvislosti' in overview
-    assert '© prispievatelia OpenStreetMap' in overview
+    # The country view does not duplicate the credit: the shared map draws it.
+    assert '© prispievatelia OpenStreetMap' in places
+
+
+@pytest.mark.parametrize('identifier', NETWORK)
+def test_real_positions_are_mapped_masts_and_links_stay_sample(identifier):
+    from web.topology import _anchors
+    route = route_situation(identifier, 999)
+    masts = {(m['lat'], m['lon']) for m in _anchors(route['title'].split(' · ')[0])}
+    real = [n for n in route['nodes'] if n['position'] == 'osm']
+    assert real, 'at least the hub sits on a mapped mast'
+    for node in real:
+        assert (node['lat'], node['lon']) in masts
+        assert 'vymyslené' in node['position_note']
+    assert len({(n['lat'], n['lon']) for n in real}) == len(real)
+    assert all(n['position'] == 'sample' for n in route['nodes']
+               if n['kind'] in ('card', 'street', 'sector'))
+    assert route['sample'] is True

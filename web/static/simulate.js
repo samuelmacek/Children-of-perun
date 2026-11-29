@@ -69,8 +69,7 @@ function showResult(root,run){
   el('section','ticket-card '+(run.confirmed?'ticket-solved':'ticket-next-step'),text('h3',run.confirmed?'Diagnóza: príčina potvrdená':'Diagnóza: príčinu nepotvrdzujem'),text('p',(run.confirmed?'':'Vedúca hypotéza: ')+run.verdict+' ('+run.score+' %)','ticket-solution'),
    run.action?text('p','Odporúčaný zásah: '+run.action):text('p','Odporúčaný zásah systém neponúka, kým príčinu nepotvrdí.','ticket-note'),
    run.unavailable.length?text('p','Nedostupné zdroje: '+run.unavailable.join(', '),'ticket-note'):null),
-  el('section','ticket-card',text('h3','Ďalší podozriví'),...run.suspects.map(s=>text('p',s.name+' · '+s.score+' %')),run.lead&&run.lead!=='none'?text('p','Zavádzajúca stopa v dátach: '+run.lead_name+'.','ticket-note'):null),
-  el('section','ticket-card',text('h3','Ako k tomu dospel'),steps),
+  el('details','ticket-card',text('summary','Ďalší podozriví a postup'),...run.suspects.map(s=>text('p',s.name+' · '+s.score+' %')),run.lead&&run.lead!=='none'?text('p','Zavádzajúca stopa v dátach: '+run.lead_name+'.','ticket-note'):null,text('h3','Ako k tomu dospel'),steps),
   el('section','ticket-card',text('p','Číslo náhodných dát: '+run.seed+' · pečať príčiny: '+run.seal.slice(0,16)+'…','ticket-note'),el('div','ticket-row',reveal),truth,counter));
 }
 

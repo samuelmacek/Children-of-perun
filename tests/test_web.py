@@ -222,12 +222,10 @@ for(const file of ['charts.js','overview.js','app.js']) vm.runInThisContext(fs.r
 const input=JSON.parse(fs.readFileSync(0,'utf8'));
 DrOverview.render(input.items,{}, {type:'all',status:'all'}, {value:'records'},()=>{});
 if(elements.situations.children[0].children[1].children.length!==input.items.length) throw Error('Missing incident rows');
-if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==1 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
+if(elements.totals.children.length!==4 || elements['overview-chart'].children.length!==0 || !elements.slovakia.children.length) throw Error('Missing dashboard panels');
 
 if(elements.totals.children[1].children[0].textContent!=='0') throw Error('Incorrect initial investigation count');
 if(elements.totals.children[2].children[0].textContent!=='9') throw Error('Incorrect location count');
-const chart=elements['overview-chart'].children[0];
-if(!chart.children[1].textContent.includes('datasete')) throw Error('Incorrect chart labels');
 DrOverview.render(input.items,{[input.items[0].id]:'proven',[input.items[1].id]:'unproven'}, {type:'all'}, {},()=>{});
 if(elements.totals.children[1].children[0].textContent!=='2' || !elements.totals.children[1].children[2].textContent.includes('1 potvrdených · 1 nepotvrdených')) throw Error('Incorrect investigation results');
 

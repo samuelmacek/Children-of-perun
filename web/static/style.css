@@ -426,3 +426,47 @@ body .role-switch select:focus-visible{outline:2px solid #555;outline-offset:2px
 .map-stage.tiles-loading::after{position:absolute;top:calc(50% - 18px);left:calc(50% - 18px);width:36px;height:36px;border-width:4px;z-index:3;pointer-events:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.is-loading::before,.map-stage.tiles-loading::after{animation-duration:2.4s}}
+
+/* Clearer diagnostic status and result hierarchy. */
+.scan-list li{font-size:15px;line-height:1.45;padding:7px 0;gap:12px}.scan-list small{font-size:13px;white-space:nowrap}.scan-side{min-width:min(100%,260px)}
+.investigation-grid .main-path #next{min-height:46px;display:inline-flex;align-items:center;justify-content:center;line-height:1.2}.map-area #map{margin-bottom:16px}.map-area #map-expand,.map-area #route-open{margin:6px 14px 0 0;padding:10px 0;line-height:1.4}.map-area .map-help{margin:12px 0;line-height:1.5}
+.result-summary{padding:24px 0 28px;border-bottom:1px solid #e5e5e5}.result-summary .result-eyebrow{font-size:12px;letter-spacing:.08em;font-weight:700;color:#8f004a}.result-summary>p{font-size:16px;line-height:1.5;margin:8px 0 0}.result-summary h2{font-size:18px;margin:28px 0 12px}.result-proof{padding:0;list-style:none;counter-reset:evidence;margin:0}.result-proof li{counter-increment:evidence;position:relative;padding:13px 0 13px 42px;border-top:1px solid #e5e5e5;line-height:1.55}.result-proof li:before{content:counter(evidence);position:absolute;left:0;top:14px;width:26px;height:26px;display:grid;place-items:center;color:#8f004a;background:#fce4f0;border-radius:50%;font-weight:700}.result-action{margin-top:24px;padding:18px 20px;border-left:3px solid #e20074;background:#f8f8f8}.result-action h2{margin:0 0 6px}.result-action p{font-size:16px;line-height:1.5}.evidence-links{display:flex;gap:10px;flex-wrap:wrap}.analytics-section,.route-map-container{min-width:0;overflow-wrap:anywhere}
+
+/* Flat dashboard sections: the map and incident list share the page surface. */
+.dashboard>.dashboard-grid{gap:clamp(28px,4vw,56px);align-items:start}
+.dashboard-grid>.incident-list,.dashboard-grid>.map-preview{background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;min-height:0}
+.dashboard-grid .section-heading{gap:12px;margin-bottom:18px}
+.dashboard-grid .section-heading h2{font-size:20px}
+.dashboard-grid .filter-tabs{display:flex;gap:18px;flex-wrap:wrap;border-bottom:1px solid #e5e5e5;margin:12px 0}
+.dashboard-grid .filter-tabs button{background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:40px;padding:8px 0;color:#737373}
+.dashboard-grid .filter-tabs button.active{background:transparent;border-color:#e20074;color:#8f004a;font-weight:700}
+.incident-list #situations{max-height:none;overflow:visible}
+.incident-list .incident-table tr{padding:15px 0;border-bottom:1px solid #e5e5e5}
+.incident-list .row-action{background:transparent;color:#8f004a;border-radius:0;padding:8px 0;font-weight:700}
+.incident-list .row-action:hover{text-decoration:underline}
+.map-preview .map-layers{gap:10px 16px;line-height:1.45;margin:14px 0}
+.map-preview .map-region-filter{gap:8px 14px;margin:10px 0}
+.map-preview .map-region-filter button{padding:5px 0;color:#555}
+.map-preview .map-region-filter button.active{background:transparent;color:#8f004a;font-weight:700;text-decoration:underline}
+
+/* Weather and external evidence: readable labels and measured values. */
+.conditions-card{min-width:0;padding:22px 0;border:0;border-top:1px solid #e5e5e5;border-radius:0;background:transparent;box-shadow:none}
+.conditions-card .ticket-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.conditions-card h3{font-size:18px;line-height:1.3}.conditions-card .ticket-header .pill{font-size:12px;padding:5px 9px;background:#fce4f0;color:#8f004a;border-radius:4px}.conditions-card>p{margin:8px 0;color:#737373;line-height:1.5}.conditions-card .external-condition{padding:16px 0;margin:12px 0;border-block:1px solid #e5e5e5}.conditions-card .external-condition strong{font-size:21px;color:#171717}.conditions-card .external-condition small{margin-top:3px;font-size:12px;color:#737373}.conditions-card .external-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;margin:14px 0}.conditions-card .external-values dt,.conditions-card .external-values dd{padding:10px 0;border-bottom:1px solid #f0f0f0;line-height:1.4}.conditions-card .external-values dt{font-size:13px;color:#555}.conditions-card .external-values dd{font-size:15px;color:#171717;padding-left:12px}.conditions-card .external-warning{border-left:3px solid #e20074;background:#f8f8f8;padding:12px}.conditions-card .external-warning .weather-icon{color:#e20074}.conditions-card>p:last-child{font-size:12px;margin-top:16px}.ticket-side>.conditions-card+ .conditions-card{margin-top:4px}.external-grid{gap:20px}.is-loading::before{border-color:#fce4f0;border-top-color:#e20074}
+
+/* Input focus stays understated; keyboard navigation keeps a neutral marker. */
+input:focus,textarea:focus{outline:none;box-shadow:none;border-color:#b5b5b5}
+input:focus-visible,textarea:focus-visible{outline:2px solid #737373;outline-offset:2px}
+
+/* Put measured answers and values first, while retaining the original evidence text. */
+.result-proof li.result-evidence{padding:20px 0;border-top:1px solid #e5e5e5}.result-proof li.result-evidence:before{content:none}.result-evidence-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.result-evidence-heading>strong{font-size:16px;line-height:1.45;color:#171717}.result-answer{flex:none;min-width:54px;text-align:center;padding:6px 11px;border-radius:4px;background:#fce4f0;color:#8f004a;font-weight:700;font-size:14px}.result-evidence-detail{margin:10px 0 0;color:#555;line-height:1.65}.result-measure{font-size:1.13em;color:#171717;font-weight:700}@media(max-width:500px){.result-evidence-heading{gap:10px}.result-evidence-heading>strong{font-size:15px}}
+
+.opinion-path{list-style:none;margin:0;padding:0}.opinion-path li{border-top:1px solid #e5e5e5}.opinion-path summary{display:grid;grid-template-columns:minmax(0,13em) 4em minmax(0,1fr) auto;gap:12px;align-items:baseline;padding:9px 0;cursor:pointer}.opinion-source{color:#555;font-size:14px}.opinion-score{text-align:right}.opinion-flag{font-size:12px;font-weight:700;color:#8f004a;background:#fce4f0;border-radius:4px;padding:3px 8px}.opinion-path details>p{margin:0 0 10px;color:#555;font-size:14px;line-height:1.55}.opinion-note{font-size:13px;color:#666}@media(max-width:600px){.opinion-path summary{grid-template-columns:4em minmax(0,1fr);gap:4px 10px}.opinion-source{grid-column:1/-1}.opinion-score{text-align:left}.opinion-flag{grid-column:2;justify-self:start}}
+
+.proof-content > * + * { margin-top:16px; }
+.proof-content h2 { margin-top:32px; }
+.proof-content li { margin:8px 0; line-height:1.5; }
+.proof-content table { min-width:0; }
+
+.proof-content table{width:100%;border-collapse:collapse;table-layout:fixed}.proof-content th,.proof-content td{text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:normal;min-width:0;padding:8px 6px;border-bottom:1px solid #e5e5e5}.proof-content .table-scroll table{min-width:0}@media(max-width:500px){.proof-content th,.proof-content td{font-size:12px;padding:7px 3px;overflow-wrap:break-word;hyphens:auto}}
+@media(max-width:500px){#data-screen td{white-space:nowrap}}
+.analytics-route-link{background:none;border:0;padding:0;margin:0 0 20px;color:#8f004a;font:inherit;font-weight:700;cursor:pointer}

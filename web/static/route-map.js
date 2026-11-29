@@ -20,8 +20,10 @@ window.DrRouteMap=(()=>{
   Object.entries(TYPE).forEach(([,item])=>box.append(line(item[0],'#737373',item[1],3)));
   box.append(line('normálny úsek','#737373','',4),line('dotknutý úsek','#e20074','',4));
   box.append(line('podozrivé, nepotvrdené','#8f004a','6 4',4),line('miesto príčiny','#8f004a','',5));
+  const real=el('span',undefined,'route-legend-item'),frame=svg('svg',{viewBox:'0 0 46 16','aria-hidden':'true'});frame.append(svg('rect',{x:16,y:2,width:12,height:12,fill:'none',stroke:'#171717','stroke-width':1.5}));
+  real.append(frame,el('span','skutočná poloha stožiara (OpenStreetMap)'));box.append(real);
   root.append(box);
-  root.append(el('p',compact?'Ukážková trasa, nie skutočná sieť operátora.':'Ukážková trasa, nie skutočná sieť operátora. Polohy, prenosové trasy, výseče pokrytia aj počty závislých prvkov sú ilustračné. Skutočné stožiare a elektrické vedenia z OpenStreetMap sú len podklad, nie trasa operátora.','route-sample-note'));
+  root.append(el('p','Ukážková trasa, nie skutočná sieť operátora.','route-sample-note'));
   return box;
  }
 
@@ -86,10 +88,13 @@ window.DrRouteMap=(()=>{
    const mark=svg('circle',{cx:x,cy:y,r,fill:node.status==='normal'?'#ffffff':status[1],stroke:status[1],'stroke-width':node.status==='cause'?3:2});
    const label=node.name+(node.total?' · '+node.affected+' z '+node.total:'')+(node.status!=='normal'?' · '+status[0]:'');
    clickable(mark,()=>opts.onPick?.({kind:'node',item:node}),label);
-   overlay.append(mark);
+   const group=svg('g',{class:'route-node'+(big||node.status==='cause'?' route-node-primary':'')});
+   overlay.append(group);group.append(mark);
+   // A square frame marks a position taken from a real mapped mast.
+   if(node.position==='osm')group.append(svg('rect',{x:x-r-4,y:y-r-4,width:2*r+8,height:2*r+8,fill:'none',stroke:'#171717','stroke-width':1.5,class:'route-osm-position'}));
    const text=svg('text',{x,y:y-r-5,'text-anchor':'middle',class:'route-node-label'+(big?' big':'')},node.name);
-   overlay.append(text);
-   if(node.status==='cause')overlay.append(svg('circle',{cx:x,cy:y,r:15,fill:'none',stroke:'#8f004a','stroke-width':2,'stroke-dasharray':'3 3'}));
+   group.append(text);
+   if(node.status==='cause')group.append(svg('circle',{cx:x,cy:y,r:15,fill:'none',stroke:'#8f004a','stroke-width':2,'stroke-dasharray':'3 3'}));
   });
  }
 

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "perun/deepseek-v4.1-flash",
+  "providers": {
+    "perun": {
+      "name": "PERUN Hackathon",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "env": [
+        "PERUN_API_KEY"
+      ],
+      "settings": {
+        "baseURL": "https://api.telit-hackathon2026.com/v1"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash (PERUN)",
+          "modelID": "deepseek-v4.1-flash"
+        }
+      },
+      "headers": {
+        "User-Agent": "perun-delegate/1.0"
+      }
+    }
+  }
+}

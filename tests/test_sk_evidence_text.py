@@ -96,3 +96,13 @@ def test_all_situations_have_no_numeric_fallback():
     assert seen
     offenders = [value for value in seen if "Namerané hodnoty" in value]
     assert not offenders, offenders[:5]
+
+
+def test_history_carries_leader_of_each_step():
+    from web.api import investigate_situation
+
+    history = investigate_situation('a7', 4)['history']
+    assert [h['leader']['id'] for h in history] == ['congestion', 'water_ingress', 'water_ingress', 'rein_led', 'rein_led']
+    for step in history:
+        assert step['leader']['name']
+        assert step['leader']['score'] == max(step['scores'].values())

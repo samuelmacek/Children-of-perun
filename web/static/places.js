@@ -40,7 +40,7 @@ function condition(codes){
 
 function card(title,result){
  const [label,tone]=STATUS[result.status]||[result.status,'neutral'];
- const box=el('section','ticket-card',el('div','ticket-header',text('h3',title),text('span',label,'pill pill-'+tone)));
+ const box=el('section','ticket-card conditions-card',el('div','ticket-header',text('h3',title),text('span',label,'pill pill-'+tone)));
  box.append(text('p',(MODE[result.mode]||result.mode)+' · získané '+when(result.retrieved_at),result.mode==='SYNTHETIC'?'external-synthetic':'ticket-note'));
  if(NOTE[result.status])box.append(text('p',NOTE[result.status],'ticket-note'));
  const unplaced=result.raw_summary?.ambiguous_context||[];
@@ -79,7 +79,7 @@ function evidence(root,state_){
  const output=el('div','external-output'),id=state_.id,names=Object.fromEntries((state_.data?.suspects||[]).map(s=>[s.id,s.name]));
  const scenario=node('select');scenario.setAttribute('aria-label','Demo scenár');[['A','Demo A: porucha po západe slnka'],['B','Demo B: dážď a výstraha'],['C','Demo C: zavádzajúce počasie']].forEach(([v,l])=>{const o=node('option',l);o.value=v;scenario.append(o)});
  const run=async(control,body)=>{
-  control.disabled=true;output.replaceChildren(text('p','Získavam externé dôkazy, môže to trvať niekoľko sekúnd…','ticket-note'));
+  control.disabled=true;output.replaceChildren(text('p','Získavam externé dôkazy, môže to trvať niekoľko sekúnd…','ticket-note is-loading'));
   try{const response=await fetch(`/api/incidents/${id}/external-evidence/refresh`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!response.ok)throw Error();show(await response.json())}
   catch(e){output.replaceChildren(text('p','Externé dôkazy sa nepodarilo získať. Vyžadujú bežiaci server a pri živom režime internet.','ticket-message error'))}
   control.disabled=false;
@@ -226,7 +226,7 @@ function tileMap(holder,place){
  const borders=el('a');borders.textContent='Hranice © ÚGKK SR, ZBGIS (CC BY 4.0)';borders.href='https://www.geoportal.sk';borders.target='_blank';borders.rel='noopener';credit.append(text('span',' · '),borders);
  const toggle=button('▦',()=>{lines.hidden=!lines.hidden;toggle.setAttribute('aria-pressed',String(!lines.hidden))},'');toggle.setAttribute('aria-label','Hranice obcí, okresov a krajov');toggle.setAttribute('aria-pressed','true');toggle.title='Hranice';tools.append(toggle);
  const style_=button('◐',()=>{const own=stage.classList.toggle('own');style_.setAttribute('aria-pressed',String(own))},'');style_.setAttribute('aria-label','Naša mapa: potlačený podklad');style_.setAttribute('aria-pressed','true');style_.title='Naša mapa / podrobná mapa';tools.append(style_);
- const legend=el('p','map-legend',el('span','map-legend-dot'),text('span','Číslo v krúžku: nevyriešené tickety v obci. ◐ prepne na podrobnú mapu, ▦ skryje hranice.'));
+ const legend=el('p','map-legend',el('span','map-legend-dot'),text('span','Číslo označuje otvorené tickety v obci.'));
  holder.replaceChildren(tools,stage,credit,legend);
  new ResizeObserver(draw).observe(stage);draw();
  return {
@@ -258,7 +258,7 @@ function infraBox(place,map){
  const toggle=button('Zobraziť na mape',async()=>{
   if(shown){shown=false;map.infrastructure(null);out.replaceChildren();toggle.textContent='Zobraziť na mape';return}
   toggle.disabled=true;
-  if(!data){out.replaceChildren(text('p','Sťahujem údaje z OpenStreetMap. Prvýkrát to trvá aj pol minúty, mapu môžete medzitým používať.','ticket-note'));
+  if(!data){out.replaceChildren(text('p','Sťahujem údaje z OpenStreetMap. Prvýkrát to trvá aj pol minúty, mapu môžete medzitým používať.','ticket-note is-loading'));
    try{data=await getJson('/api/places/infrastructure?id='+place.id)}catch(e){out.replaceChildren(text('p','Server s mapovými údajmi teraz neodpovedá. Skúste to o chvíľu znova.','ticket-message error'));toggle.disabled=false;return}}
   shown=true;map.infrastructure(data);summary();toggle.textContent='Skryť z mapy';toggle.disabled=false;
  });
@@ -284,7 +284,7 @@ function ticketEvidence(ticket,canWrite,assign){
  const show=entry=>{const at=new Date(entry.start);out.replaceChildren(text('p','Pre poruchu od '+when(at)+' (24 hodín pred začiatkom). Údaje sa k ticketu neukladajú a ticket nemenia ani neuzatvárajú.','ticket-note'),el('div','external-grid',...sourceCards(entry.results,at)))};
  const get_=button('Získať externé dôkazy',async()=>{
   if(!start.value){out.replaceChildren(text('p','Zadajte začiatok poruchy.','ticket-message error'));return}
-  get_.disabled=true;out.replaceChildren(text('p','Získavam externé dôkazy, môže to trvať niekoľko sekúnd…','ticket-note'));const asked=start.value;
+  get_.disabled=true;out.replaceChildren(text('p','Získavam externé dôkazy, môže to trvať niekoľko sekúnd…','ticket-note is-loading'));const asked=start.value;
   try{const results=await getJson('/api/places/weather?id='+identifier+'&start='+encodeURIComponent(asked));const entry={start:asked,results};gathered.set(ticket.id,entry);show(entry)}
   catch(e){out.replaceChildren(text('p',e.message==='400'?'Začiatok poruchy musí byť v minulosti.':'Externé dôkazy sa nepodarilo získať.','ticket-message error'))}
   get_.disabled=false;
@@ -334,11 +334,11 @@ function networkPanel(map,alive){
  const shown={powerlines:true,substations:false,masts:true};
  const apply=()=>{const layers={};NETWORK.forEach(([id])=>{if(networkOn&&shown[id]&&loadedNetwork[id])layers[id]=loadedNetwork[id].items});if(alive())map.network(layers)};
  const load=async()=>{
-  for(const [id,label] of NETWORK){if(!networkOn||!shown[id]||loadedNetwork[id])continue;status.textContent='Sťahujem: '+label+'. Prvýkrát to môže trvať aj dve minúty.';
-   try{loadedNetwork[id]=await getJson('/api/places/network?layer='+id)}catch(e){status.textContent=label+': server s mapovými údajmi teraz neodpovedá. Skúste vrstvu vypnúť a zapnúť.';apply();return}apply();refresh_()}
+  for(const [id,label] of NETWORK){if(!networkOn||!shown[id]||loadedNetwork[id])continue;status.classList.add('is-loading');status.textContent='Sťahujem: '+label+'. Prvýkrát to môže trvať aj dve minúty.';
+   try{loadedNetwork[id]=await getJson('/api/places/network?layer='+id)}catch(e){status.classList.remove('is-loading');status.textContent=label+': server s mapovými údajmi teraz neodpovedá. Skúste vrstvu vypnúť a zapnúť.';apply();return}apply();refresh_()}
   refresh_();apply();
  };
- function refresh_(){status.textContent=NETWORK.filter(([id])=>shown[id]&&loadedNetwork[id]).map(([id,label])=>label+': '+loadedNetwork[id].items.length.toLocaleString('sk-SK')).join(' · ')}
+ function refresh_(){status.classList.remove('is-loading');status.textContent=NETWORK.filter(([id])=>shown[id]&&loadedNetwork[id]).map(([id,label])=>label+': '+loadedNetwork[id].items.length.toLocaleString('sk-SK')).join(' · ')}
  const boxes=el('div','network-layers',...NETWORK.map(([id,label])=>{const box=node('input');box.type='checkbox';box.checked=shown[id];box.onchange=()=>{shown[id]=box.checked;apply();load()};return el('label','',box,text('span',label))}));
  [['v400','vedenie 400 kV'],['v220','220 kV'],['v110','110 kV'],['vlow','nižšie alebo neuvedené'],['station','trafostanica'],['mast','stožiar']].forEach(([k,label])=>legend.append(el('span','',el('i','key-'+k),text('span',label))));
  const body=el('div','network-body',boxes,legend,status,text('p','Vyberte stožiar na mape pre dostupný detail. Elektrické vedenia nie sú dátové prepojenia. Spoje medzi vysielačmi ani ich stav v dostupných údajoch nie sú. Verejné údaje © prispievatelia OpenStreetMap (ODbL) môžu byť neúplné.','ticket-note'),detail);
@@ -368,7 +368,7 @@ async function openPlace(place,part=''){
  const n=++sequence;chosen=place;selectedPart=part;window.DrRoute?.set('place/'+place.id);
  const root=$('places-detail');$('places-results').replaceChildren();$('places-search').value=place.name;
  const holder=el('div','place-canvas');
- const parts=el('div','ticket-chips'),conditions=el('div','ticket-side',text('p','Zisťujem aktuálne počasie a výstrahy…','ticket-note')),tickets=el('div','',ticketBox(place));
+ const parts=el('div','ticket-chips'),conditions=el('div','ticket-side',text('p','Zisťujem aktuálne počasie a výstrahy…','ticket-note is-loading')),tickets=el('div','',ticketBox(place));
  root.replaceChildren(el('div','',button('← Celé Slovensko',()=>{networkOn=false;showCountry()},'text-button'),text('h2',(part?part+' · ':'')+place.name),text('p',placeLine(place)+(place.population?' · '+place.population.toLocaleString('sk-SK')+' obyvateľov':''),'ticket-note')),
   el('div','ticket-layout place-layout',el('div','ticket-main',el('section','ticket-card place-map',holder,text('p','Zoznam obcí a častí: GeoNames (CC BY 4.0). Presné miesto poruchy mapa neurčuje.','ticket-note')),el('section','ticket-card',text('h3','Časti a okolie'),parts),tickets),conditions));
  const map=tileMap(holder,place);
