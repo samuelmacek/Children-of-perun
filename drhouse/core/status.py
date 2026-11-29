@@ -57,17 +57,21 @@ def _worst_shift_for_rival(
     measured_map: Dict[str, Any],
     source_counts: Dict[str, int],
 ) -> float:
-    """Worst-case log-LR shifts for uncollected or unavailable observations."""
+    """Sum of worst‑case log‑LR shifts over all *unmeasured* or *failed* observations
+    whose sources have **not** been collected yet.  Failed observations (value None)
+    are treated as unknown information even if their sources are already available.
+    """
     total_shift = 0.0
     eps = 1e-15
     for obs_id, obs_def in eng.obs_defs.items():
-        # skip if already measured with a concrete result
+        # Skip observations that have a concrete measured result.
         m = measured_map.get(obs_id)
         if m is not None and m.result.value is not None:
             continue
 
-        # Unmeasured observations from collected sources are expected to have
-        # been evaluated; explicit None results remain an uncertainty.
+        # If the observation is completely unmeasured, consider it only when its
+        # sources are not already a subset of the available ones (i.e. still
+        # collectible).  Failed observations (value is None) are always considered.
         if m is None and set(obs_def.get("sources", [])) <= available_sources:
             continue
 
@@ -188,11 +192,32 @@ def evaluate_status(
 
     # ---- missing data handling (informative only) ----------------------------
     missing_rank: dict[str, dict[str, Any]] = {}
+    # Track whether any *failed* observation could affect the leader.
+    failed_observation_can_flip = False
+
     for obs_id, obs_def in eng.obs_defs.items():
         m = measured_map.get(obs_id)
-        if m is not None and m.result.value is not None:
+        is_missing = False
+        why_missing = "Missing observation that could separate leader from rivals."
+        if m is None:
+            is_missing = True
+        elif m.result.value is None:
+            is_missing = True
+            why_missing = f"Observation test failed (value missing) for observation {obs_id}."
+            # Determine if this failed observation could change the leader‑vs‑rival gap.
+            gap = max(
+                (abs(eng.expects(leader, obs_id) - eng.expects(r, obs_id)) for r in rivals),
+                default=0.0,
+            )
+            if gap > 0.0:
+                failed_observation_can_flip = True
+
+        if not is_missing:
             continue
-        # A consulted source can still fail to produce a usable measurement.
+
+        # A consulted source can still fail to produce a usable measurement, so a
+        # failed observation lists all its sources; an unmeasured one lists only
+        # the sources that have not been consulted yet.
         missing_srcs = (list(obs_def.get("sources", [])) if m is not None else
                         [s for s in obs_def.get("sources", []) if s not in available_sources])
         if not missing_srcs:
@@ -206,7 +231,7 @@ def evaluate_status(
             if cur is None or gap > cur["score"]:
                 missing_rank[src] = {
                     "score": gap,
-                    "why": "Missing observation that could separate leader from rivals.",
+                    "why": why_missing,
                 }
 
     missing_data = [
@@ -257,6 +282,12 @@ def evaluate_status(
         reasons.append(
             "One strong contradiction with insufficient confirmed key predictions."
         )
+
+    # New rule: if any failed observation could flip the leader, we must not
+    # declare the diagnosis as fully reliable.
+    if failed_observation_can_flip:
+        undetermined = True
+        reasons.append("Failed observation could overturn the leading hypothesis.")
 
     if undetermined:
         return {
@@ -322,6 +353,10 @@ def investigation_status(eng, inv) -> dict[str, Any]:
     if pair_claimable:
         result["status"] = "MULTIPLE"
         result["status_reasons"] = ["Two hypotheses have distinct, independently sourced positive evidence; the pair is suspected, not confirmed."]
+    elif result["status"] == "DIAGNOSED":
+        # The single-cause diagnosis passed every guard on its own; weak residual
+        # evidence for a second cause is reported, but it does not revoke the claim.
+        result["status_reasons"].append("Possible second cause noted; evidence is insufficient to claim it.")
     else:
         # ---- coverage guard: a single claim must account for the symptoms observed ----
         if result["status"] == "DIAGNOSED":

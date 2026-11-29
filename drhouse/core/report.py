@@ -1,7 +1,7 @@
 """Generate a pure‑facts report from an Investigation."""
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, List
 
 from .engine import Engine, Investigation
 from .status import investigation_status
@@ -31,6 +31,52 @@ def evidence_matrix(eng: Engine, inv: Investigation) -> list[dict[str, Any]]:
                 row[h] = "✅" if lik > 0.62 else ("❌" if lik < 0.38 else "·")
         rows.append(row)
     return rows
+
+
+def source_sensitivity(eng: Engine, inv: Investigation) -> List[dict]:
+    """
+    Analyse how each data source influences the final verdict.
+
+    Returns a list of dictionaries, one per source that contributed at least one
+    measured observation. The list is sorted by ``own_log_lr_for_leader`` in
+    ascending order.
+    """
+    measured = [m for m in inv.measured.values() if m.result.value is not None]
+    leader = inv.verdict
+    results: List[dict] = []
+
+    # ``inv.final.sources`` holds the list of sources available in the final round.
+    for s in getattr(inv.final, "sources", []):
+        # consider only sources that actually contributed observations
+        own = [m for m in measured if s in m.sources]
+        if not own:
+            continue
+
+        rest = [m for m in measured if s not in m.sources]
+
+        # Posterior without this source's observations
+        post_wo = eng.posterior(rest)
+        leader_wo = max(post_wo, key=post_wo.get)
+
+        # Sum of log‑LRs contributed by this source for the final leader
+        own_lr = sum(eng.log_lr(leader, m, inv.final.posterior) for m in own)
+
+        title = eng.ds.sources[s].title if s in eng.ds.sources else s
+
+        entry = {
+            "source": s,
+            "title": title,
+            "n_obs": len(own),
+            "leader_without": leader_wo,
+            "verdict_depends_on_source": leader_wo != leader,
+            "own_log_lr_for_leader": round(own_lr, 3),
+            "conflicts_with_rest": own_lr < -0.5 and leader_wo == leader,
+        }
+        results.append(entry)
+
+    # Sort by own_log_lr_for_leader (ascending)
+    results.sort(key=lambda x: x["own_log_lr_for_leader"])
+    return results
 
 
 def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
@@ -86,14 +132,54 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         )
     rejected.sort(key=lambda x: (-x["obvious"], -x["peak"]))
 
-    trajectory = [
-        {
+    # Build trajectory with added info_gain and contributions
+    trajectory = []
+    for idx, r in enumerate(inv.rounds):
+        # basic round info
+        round_dict: dict[str, Any] = {
             "round": r.index,
             "added": r.added_source,
             **{h: round(p, 4) for h, p in r.posterior.items()},
         }
-        for r in inv.rounds
-    ]
+
+        # info_gain from previous round (None for first)
+        if idx == 0:
+            round_dict["info_gain"] = None
+        else:
+            prev = inv.rounds[idx - 1]
+            round_dict["info_gain"] = prev.eig.get(r.added_source)
+
+        # contributions for this round
+        contribs = []
+        leader = max(r.posterior, key=r.posterior.get)
+        for obs_id in r.new_obs:
+            m = inv.measured[obs_id]
+            if m.result.value is None:
+                continue
+            # log‑LR for the round leader
+            raw_lr = eng.log_lr(leader, m, r.posterior)
+            # protect against NaN/inf
+            log_lr = None if not (isinstance(raw_lr, float) and (raw_lr == raw_lr) and (abs(raw_lr) != float("inf"))) else round(raw_lr, 3)
+
+            # hypothesis with highest likelihood for this observation
+            fav = max(eng.hyps, key=lambda h: eng.likelihood(h, m))
+
+            contribs.append(
+                {
+                    "obs_id": m.obs_id,
+                    "question": m.question,
+                    "value": m.result.value,
+                    "sources": m.sources,
+                    "log_lr": log_lr,
+                    "favours": fav,
+                }
+            )
+        # sort by absolute log_lr descending
+        contribs.sort(key=lambda c: -abs(c["log_lr"] if c["log_lr"] is not None else 0))
+        round_dict["contributions"] = contribs
+
+        trajectory.append(round_dict)
+
     first_leader = max(inv.rounds[0].posterior, key=inv.rounds[0].posterior.get)
 
     status_dict = investigation_status(eng, inv)
@@ -108,12 +194,37 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
     sensitivity = sensitivity_analyse(eng, measured, win)
     composite = composite_evaluate(eng, measured, inv)
 
+    # Synchronise House accept/verdict with final status
+    final_accept = status_dict.get("status") == "DIAGNOSED"
+    # Use the leader from the final round's critique as the House verdict
+    final_house_verdict = inv.final.critique.get("leader", win)
+    house_dict = inv.final.critique.copy()
+    house_dict["accept"] = final_accept
+    house_dict["verdict"] = final_house_verdict
+
+    # Compute confidence vs best rival ratio (score)
+    p_leader = post[win]
+    # best rival excludes the winner and the "unknown" hypothesis
+    best_rival = max(
+        (p for h, p in post.items() if h != win and h != "unknown"),
+        default=0.0,
+    )
+    confidence_vs_rival = (
+        round(p_leader / (p_leader + best_rival), 3)
+        if (p_leader + best_rival) > 0
+        else 0.0
+    )
+
+    # Compute source sensitivity analysis
+    source_sens = source_sensitivity(eng, inv)
+
     return {
         **status_dict,
         "case": inv.case.get("title"),
         "verdict": win,
         "verdict_name": wh["name"],
         "confidence": post[win],
+        "confidence_vs_rival": confidence_vs_rival,
         "mechanism": wh["mechanism"],
         "chain": wh["chain"],
         "action": wh["action"],
@@ -125,7 +236,7 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         "rejected": rejected,
         "trajectory": trajectory,
         "stop_round": inv.stop_round(),
-        "house": inv.final.critique,
+        "house": house_dict,
         "data_quality": eng.ds.quality,
         "quality": {
             "summary": quality_summary(quality_records),
@@ -137,11 +248,17 @@ def build_report(eng: Engine, inv: Investigation) -> dict[str, Any]:
         "affected": eng.ctx.affected,
         "windows": len(eng.ctx.windows),
         "early_stopped": getattr(inv, "early_stopped", False),
+        "source_sensitivity": source_sens,
         # flip_margin and raw_margin are already present in status_dict
     }
 
 
 def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
+    """
+    Render a human‑readable report.
+
+    The field ``confidence`` is presented as a *score* (percentage) rather than a raw probability.
+    """
     L = []
     L.append(f"CASE: {rep['case']}")
     L.append(
@@ -168,6 +285,22 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
             L.append(
                 f"   next data: {eng.ds.sources[r.next_source].title} (expected info gain {r.eig[r.next_source]:.2f} bits)"
             )
+
+        # ---- strongest evidence lines ----
+        traj = rep["trajectory"][r.index]
+        contribs = traj.get("contributions", [])
+        if contribs:
+            # take up to two strongest contributions (already sorted)
+            for c in contribs[:2]:
+                question = c["question"]
+                answer = "ANO" if c["value"] else "NIE"
+                lr = c["log_lr"]
+                # format with sign and two decimals; handle None safely
+                lr_str = f"{lr:+.2f}" if isinstance(lr, (int, float)) else "nan"
+                # leader name for this round
+                leader = max(r.posterior, key=r.posterior.get)
+                leader_name = eng.hyps[leader]["name"]
+                L.append(f"  strongest evidence: {question} -> {answer} (log-LR {lr_str} for {leader_name})")
         L.append("")
     diagnosed = rep["status"] == "DIAGNOSED"
     head = "VERDICT" if diagnosed else ("MULTIPLE - suspected causes" if rep["status"] == "MULTIPLE" else "UNDETERMINED - leading suspect only")
@@ -212,4 +345,15 @@ def render_text(rep: dict[str, Any], inv: Investigation, eng: Engine) -> str:
     if rep["data_quality"]:
         L.append("DATA QUALITY:")
         L += [f"   - {q}" for q in rep["data_quality"]]
+
+    # ---- source check section ----
+    ss = rep.get("source_sensitivity", [])
+    if ss:
+        L.append("SOURCE CHECK:")
+        for entry in ss:
+            if entry.get("verdict_depends_on_source"):
+                L.append(f"verdict hinges on {entry['title']}")
+            if entry.get("conflicts_with_rest"):
+                L.append(f"{entry['title']} contradicts the other sources")
+
     return "\n".join(L)

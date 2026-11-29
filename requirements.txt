@@ -6,6 +6,7 @@ pytest==9.2.0
 python-dotenv==1.2.4
 PyYAML==6.0.4
 streamlit==1.67.0
+scikit-learn==1.9.1
 astral==3.2
 defusedxml==0.7.1
 certifi

@@ -31,17 +31,19 @@ def reading(obs, value, source):
     return Measured(obs, obs, [source], ObsResult(value, .9, 'result'), .9)
 
 
-@pytest.mark.parametrize('posterior, expected', [
-    ({'A': .8, 'B': .2}, 'UNDETERMINED'),
-    ({'A': .999, 'B': .001}, 'DIAGNOSED'),
+@pytest.mark.parametrize('posterior, can_flip_margin', [
+    ({'A': .8, 'B': .2}, True),
+    ({'A': .999, 'B': .001}, False),
 ])
-def test_consulted_source_with_unavailable_measurement_still_contributes_uncertainty(posterior, expected):
+def test_consulted_source_with_unavailable_measurement_still_contributes_uncertainty(posterior, can_flip_margin):
     engine = EngineWithMissingMeasurement()
     observed = {'support': reading('support', True, 'known'),
                 'gap': reading('gap', None, 'missing')}
     result = evaluate_status(engine, posterior, observed, {'known', 'missing'}, post_u=posterior)
-    assert result['status'] == expected
+    # A failed measurement that separates the rivals always blocks the claim.
+    assert result['status'] == 'UNDETERMINED'
+    assert 'Failed observation could overturn the leading hypothesis.' in result['status_reasons']
     assert [item['source'] for item in result['missing_data']] == ['missing']
     assert result['flip_margin'] < result['raw_margin']
-    if expected == 'UNDETERMINED':
-        assert any('unavailable observations' in reason for reason in result['status_reasons'])
+    # The worst-case margin check additionally fires only for a narrow lead.
+    assert any('unavailable observations' in reason for reason in result['status_reasons']) is can_flip_margin

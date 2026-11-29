@@ -1,4 +1,4 @@
-import importlib
+﻿import importlib
 import pathlib
 import sys
 import re
@@ -381,9 +381,9 @@ def test_metric_in_windows_vs_control_and_ratio():
     res_vs = pr.metric_in_windows(
         ctx, "tbl", "time", "val", op=">", threshold=0, mode="vs_control", scope=scope
     )
-    # With empty control (because df and ctrl share same index after scope), x becomes nan -> value False
-    assert res_vs.value is False
-    assert np.isnan(res_vs.details["x"])
+    # Empty / all-NaN control group: comparison is undetermined (value None), not a confident NO
+    assert res_vs.value is None
+    assert res_vs.confidence == 0.5
 
     # ---- Normal ratio case (outside mean non‑zero) ----
     # Reset table to original plus a non‑zero outside row

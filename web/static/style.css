@@ -421,7 +421,7 @@ body .role-switch select:focus-visible{outline:2px solid #555;outline-offset:2px
 .investigation-grid .main-path #similar-situations{order:8}.investigation-grid .main-path #investigation-details{order:9}
 
 /* Loading ring: next to a status text, or in the middle of a map still waiting for its first tiles. */
-.is-loading::before,.map-stage.tiles-loading::after{content:'';display:inline-block;width:16px;height:16px;border:2px solid #f3c2dc;border-top-color:#e20074;border-radius:50%;animation:spin .8s linear infinite}
+.is-loading::before,.map-stage.tiles-loading::after{content:'';display:inline-block;width:16px;height:16px;border:2px solid #fce4f0;border-top-color:#e20074;border-radius:50%;animation:spin .8s linear infinite}
 .is-loading::before{margin-right:8px;vertical-align:middle}
 .map-stage.tiles-loading::after{position:absolute;top:calc(50% - 18px);left:calc(50% - 18px);width:36px;height:36px;border-width:4px;z-index:3;pointer-events:none}
 @keyframes spin{to{transform:rotate(360deg)}}
