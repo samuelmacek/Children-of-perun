@@ -92,3 +92,13 @@ Podľa výskumu konkurencie (incident.io, Traversal, Grafana, Instana, Ada, DXpl
 **Známy limit (Codex review):** generátor pri hidden a obvious ťahá trochu iný šum, takže páry majú rovnaký scenár, seed aj šum, ale nie bit po bite identické svety.
 
 **Patrik:** pre UI je pripravené `anchoring_report(eng, inv)["headline"]` (prvý dojem → verdikt → prečo → varovanie) a `ledger` (prior → násobok dôkazov → posterior). **Adam/Patrik:** súhlasíte s kľúčom `anchoring` v `build_report`?
+
+## UI kontrola NEXUS na `main` 961cade (29. 11. ráno): pre Patrika
+Prešiel som lokálne (`python web/server.py`, 1280 × 800): prehľad, celé vyšetrovanie a7, výsledok, externé dôkazy, tickety. Hlavný tok funguje: a7 skončí REIN 89 % DIAGNOSED, pás „Ako sa menil názor“ sedí so `docs/scenar_dema.md` a externé dôkazy sa načítajú (počasie, slnko; SHMÚ správne „Mimo pokrytia“).
+
+**Na opravu pred demom:**
+1. **Navigácia z výsledku:** na `#result/a7/4` klik na „Tickety“ v ľavom menu zmení adresu na `#tickets`, ale obrazovka ostane na výsledku. Pomôže až znovunačítanie stránky. Zrejme chýba prekreslenie pri `hashchange`.
+2. **Prehľad ukazuje 6 z 9 situácií:** chýbajú churn situácie e8 Nitra, f3 Košice, j5 Poprad („Typy príznakov: Internet · Mobil“). Scenár dema ale ide na **j5 Poprad**. Ak sú skryté zámerne, treba k nim cestu z prehľadu, inak ich doplniť.
+3. **Prázdne tickety:** „Zatiaľ žiadne tickety“. Pre demo by pomohlo pár ukážkových ticketov (napr. a7 s nutnou opravou), alebo krok v scenári „Vytvoriť ticket a opravu“ z výsledku.
+
+**Drobnosť:** karta počasia má nadpis „Počasie (posledné hodiny)“, ale ukazuje údaje k času incidentu (14. 10.). Návrh: „Počasie v čase incidentu“.
