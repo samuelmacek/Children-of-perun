@@ -160,7 +160,7 @@ def evidence(obs, measured):
         group = {'False': 'nie', 'True': 'áno', 'price_sensitive': 'cenovo citliví',
                  'standard': 'štandardní'}.get(top, top)
         label = ATTRIBUTES.get(attribute, attribute)
-        return prefix + (f'{_pct(share)} z {count} dotknutých má {label} „{group}“; '
+        return prefix + (f'{_pct(share)} z {count} opakovane dotknutých (aspoň 2 záznamy v čase ťažkostí) má {label} „{group}“; '
                          f'v celej populácii {_pct(population)}, násobok {_decimal(lift)}.')
 
     # metric_in_windows, window_share: how often a metric crosses a threshold
@@ -201,7 +201,7 @@ def evidence(obs, measured):
                      r"median offset ([+\-]?[\d.]+) min\.(?: A pattern tied to (\w+) would need r>=([\d.]+)\.)?", raw)
     if m:
         first, last, days, span, ref, r, slope, offset, need_ref, need_r = m.groups()
-        text = (f'Začiatok chýb sa posunul z {first} na {last} za {days} dní '
+        text = (f'Začiatok chýb sa posunul z {first} na {last} počas {days} sledovaných dní '
                 f'(rozpätie {_decimal(span)} min); korelácia {_with_reference(ref)} r = {_decimal(r)}, '
                 f'sklon {_decimal(slope)}, mediánový posun {_decimal(offset)} min.')
         if need_ref:

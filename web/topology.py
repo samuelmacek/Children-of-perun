@@ -103,7 +103,9 @@ def _place_on_masts(nodes, city):
     old = origin.get(hub['id'])
     for node in nodes:
         if node['kind'] == 'sector':
-            node['lat'], node['lon'] = hub['lat'], hub['lon']
+            site_id = node['id'].rsplit(':', 1)[0].replace('sector:', 'site:', 1)
+            parent = next((site for site in sites if site['id'] == site_id), hub)
+            node['lat'], node['lon'] = parent['lat'], parent['lon']
             node['position_note'] = 'Sektor je pri svojom vysielači; jeho smer a dosah sú ukážkové.'
         elif node['kind'] in ('card', 'street') and old:
             node['lat'] = round(node['lat'] + hub['lat'] - old[0], 5)
@@ -160,6 +162,7 @@ def _dsl_route(state, alive, cause):
     nodes = [core, agg, dslam]
     streets = defaultdict(lambda: {'total': 0, 'affected': 0, 'lines': []})
     cards = defaultdict(lambda: {'total': 0, 'affected': 0, 'streets': set()})
+    card_streets = defaultdict(lambda: {'total': 0, 'affected': 0})
     dslam_total = defaultdict(int)
     for row in inventory:
         street = str(row.get('street') or '')
@@ -175,6 +178,9 @@ def _dsl_route(state, alive, cause):
             cards[card]['total'] += 1
             if street:
                 cards[card]['streets'].add(street)
+                card_streets[(card, street)]['total'] += 1
+                if line in hit:
+                    card_streets[(card, street)]['affected'] += 1
             if line in hit:
                 cards[card]['affected'] += 1
         if modem:
@@ -209,12 +215,19 @@ def _dsl_route(state, alive, cause):
                      note='Ukážková poloha ulice, nie adresa.')
         street_nodes.append(node)
         nodes.append(node)
-        parent = next((card for card, data in cards.items() if street in data['streets']), None)
-        start = next((node for node in card_nodes if node['id'] == 'card:' + str(parent)), dslam)
-        segments.append(_segment('card-street:' + street, 'access', start, node,
-                                 _mark('affected', info['affected']),
-                                 [{'label': 'dotknuté linky', 'count': info['affected']},
-                                  {'label': 'linky v ulici', 'count': info['total']}]))
+        parents = [(card, counts) for (card, name), counts in sorted(card_streets.items())
+                   if name == street]
+        for card, counts in parents:
+            start = next(item for item in card_nodes if item['id'] == 'card:' + card)
+            segments.append(_segment('card-street:' + card + ':' + street, 'access', start, node,
+                                     _mark('affected', counts['affected']),
+                                     [{'label': 'dotknuté linky na karte v ulici', 'count': counts['affected']},
+                                      {'label': 'linky na karte v ulici', 'count': counts['total']}]))
+        if not parents:
+            segments.append(_segment('dslam-street:' + street, 'access', dslam, node,
+                                     _mark('affected', info['affected']),
+                                     [{'label': 'dotknuté linky v ulici', 'count': info['affected']},
+                                      {'label': 'linky v ulici', 'count': info['total']}]))
     cause_node = None
     if alive and cause:
         kind, why = cause
@@ -271,34 +284,39 @@ def _mobile_route(state, alive, cause):
                              _mark('affected', sites[main]['affected']),
                              [{'label': 'bunky na stanovišti', 'count': sites[main]['total']},
                               {'label': 'sektory', 'count': len(sites[main]['sectors'])}]))
-    sector_items = []
-    for index, ((site_id, sector), info) in enumerate(
-            sorted(sectors.items(), key=lambda item: (-item[1]['affected'], item[0]))[:6]):
-        start = 15 + index * 56
-        item = {'id': f'sector:{site_id}:{sector}', 'label': sector,
-                'node': site['id'], 'start': start, 'end': start + 56,
-                'radius_km': 1.2, 'affected': info['affected'], 'total': info['total'],
-                'cells': info['cells'][:60]}
-        sector_items.append(item)
-        sector_node = _node('sector:' + site_id + ':' + sector,
-                            'Sektor ' + sector, 'sector', _offset(lat, lon, 0, 0),
-                            _mark('affected', info['affected']),
-                            info['affected'], info['total'],
-                            note='Výseč je ukážkový odhad pokrytia, nie meranie signálu.')
-        nodes.append(sector_node)
-        segments.append(_segment('site-' + sector_node['id'], 'radio', site, sector_node,
-                                 _mark('affected', info['affected']),
-                                 [{'label': 'dotknuté bunky', 'count': info['affected']},
-                                  {'label': 'bunky v sektore', 'count': info['total']}]))
+    site_nodes = {main: site}
     for site_id, info in sorted(sites.items()):
         if site_id == main:
             continue
         node = _node('site:' + site_id, site_id, 'site', _offset(lat, lon, .026, -.012),
                      _mark('affected', info['affected']), info['affected'], info['total'])
         nodes.append(node)
+        site_nodes[site_id] = node
         segments.append(_segment('agg-' + node['id'], 'fiber', agg, node,
                                  _mark('affected', info['affected']),
                                  [{'label': 'bunky na stanovišti', 'count': info['total']}]))
+    sector_items = []
+    for index, ((site_id, sector), info) in enumerate(
+            sorted(sectors.items(), key=lambda item: (-item[1]['affected'], item[0]))[:6]):
+        parent = site_nodes.get(site_id)
+        if parent is None:
+            continue
+        start = 15 + index * 56
+        item = {'id': f'sector:{site_id}:{sector}', 'label': sector,
+                'node': parent['id'], 'start': start, 'end': start + 56,
+                'radius_km': 1.2, 'affected': info['affected'], 'total': info['total'],
+                'cells': info['cells'][:60]}
+        sector_items.append(item)
+        sector_node = _node('sector:' + site_id + ':' + sector,
+                            'Sektor ' + sector, 'sector', (parent['lat'], parent['lon']),
+                            _mark('affected', info['affected']),
+                            info['affected'], info['total'],
+                            note='Výseč je ukážkový odhad pokrytia, nie meranie signálu.')
+        nodes.append(sector_node)
+        segments.append(_segment('site-' + sector_node['id'], 'radio', parent, sector_node,
+                                 _mark('affected', info['affected']),
+                                 [{'label': 'dotknuté bunky', 'count': info['affected']},
+                                  {'label': 'bunky v sektore', 'count': info['total']}]))
     cause_node = None
     if alive and cause:
         kind, why = cause
@@ -366,7 +384,7 @@ def route_view(state, identifier=None, related=None):
             counts[row.get('street') or row.get('sector') or row.get('site') or '?'] += 1
     impact = {
         'affected': len(affected),
-        'unit': state.get('unit'),
+        'unit': {'hero_dsl': 'liniek', 'cell_gps': 'buniek', 'churn_sms': 'zákazníkov'}.get(case, 'prvkov'),
         'lines': len(affected) if case == 'hero_dsl' else 0,
         'cells': len(affected) if case == 'cell_gps' else 0,
         'groups': [{'name': name, 'count': count} for name, count in counts.most_common(6)],

@@ -31,6 +31,7 @@ def test_sunset_comparison_and_no_archive():
     actual = sun(Observer(s['latitude'], s['longitude']), date=datetime.fromisoformat(s['date']).date(), tzinfo=realdata.LOCAL)['sunset']
     approx = datetime.fromisoformat(s['date'] + 'T' + s['simulated']).replace(tzinfo=realdata.LOCAL)
     assert s['difference_minutes'] == round((actual - approx).total_seconds() / 60, 1)
+    assert s['real'] == actual.strftime('%H:%M:%S')
     assert realdata.realdata('e8')['weather'] is None
     with pytest.raises(ValueError):
         realdata.realdata('missing')

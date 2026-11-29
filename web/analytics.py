@@ -221,7 +221,7 @@ def _who(state, original):
                 'share_affected': round(hit / total_affected, 3) if total_affected else 0.0,
                 'share_group': round(share_group, 3),
                 'population_share': round(population_share, 3),
-                'lift': round(share_group / population_share, 2) if population_share else None,
+                'lift': round((hit / total_affected) / population_share, 2) if population_share and total_affected else None,
                 'member_ids': item['ids'][:400],
             })
         rows.sort(key=lambda row: (-row['affected'], -row['share_group'], row['value']))
@@ -507,7 +507,7 @@ def analytics_markdown(state):
         for row in why['matrix']:
             marks = ', '.join(f"{item['name']}: {row['cells'].get(item['id'], '·')}"
                               for item in why.get('hypotheses', []))
-            lines.append(f"- {row['question']} ({row['answer']}): {marks}")
+            lines.append(f"- {row['question']} ({'áno' if row['answer'] == 'YES' else 'nie' if row['answer'] == 'NO' else 'nezistené'}): {marks}")
     coverage = (why.get('coverage') or {}).get('leader')
     if coverage:
         lines.append(f"Pokrytie vedúcej príčiny: {coverage['coverage'] * 100:.0f} %.")

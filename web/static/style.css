@@ -517,3 +517,6 @@ input:focus-visible,textarea:focus-visible{outline:2px solid #737373;outline-off
 .result-summary .result-action + *{margin-top:26px}
 .result-summary .result-action ~ details{padding:6px 0}
 .result-summary .result-action ~ details + details{margin-top:8px}
+
+/* Status labels never wrap inside a word. */
+.pill{white-space:nowrap}
