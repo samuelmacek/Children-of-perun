@@ -14,12 +14,18 @@ const TASK_FILTERS={open:['Aktívne',t=>ACTIVE.includes(t.status)],done:['Hotov�
 
 const LEVEL={critical:['Kritická','crit'],high:['Vysoká','warn'],medium:['Stredná','brand'],low:['Nízka','neutral']};
 const SEVERITIES=[['','Neurčená (odhadne sa z popisu)'],['4','Kritická'],['3','Vysoká'],['2','Stredná'],['1','Nízka']];
-const tags=/\s*\((?:miesto|zavaznost) \d+\)/g;
+const tags=/\s*\((?:(?:miesto|zavaznost) \d+|nexus [0-9a-f]+)\)/g;
+// ASCII-only payload keeps the metadata separate from human-readable priority terms.
+function incidentMarker(data){
+ if(!data.id||!Array.isArray(data.sources)||!Number.isInteger(data.step))return '';
+ const disabled=data.sources.filter(s=>!s.enabled).map(s=>s.id);
+ if(!/^[a-zA-Z0-9_-]+$/.test(data.id)||!disabled.every(s=>typeof s==='string'&&/^[a-zA-Z0-9_-]+$/.test(s)))return '';
+ return '\n(nexus '+Array.from(JSON.stringify([data.id,data.step,disabled]),c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('')+')';
+}
 const withSeverity=(description,value)=>{const clean=(description||'').replace(/\s*\(zavaznost \d+\)/g,'').trim();return value?(clean+'\n(zavaznost '+value+')').trim():clean};
 const levelPill=rank=>rank?pill('Závažnosť: '+LEVEL[rank.level][0],LEVEL[rank.level][1]):null;
 let role='supervisor', tab='tickets', current=null, sequence=0, notice=null, confirming=null, creating=false, search='', sort='priority';
 const filters={tickets:'open',tasks:'open'}, keys={}, drafts={};
-try{const saved=localStorage.getItem('nodus-role');if(ROLE_NAME[saved])role=saved}catch(e){}
 const boss=()=>role==='supervisor', writer=()=>role!=='viewer';
 
 async function api(method,url,body,headers){
@@ -129,7 +135,7 @@ function list(){
    const shown=rows.filter(r=>match(key(r))&&(!query||('#'+r.id+' '+r.title).toLowerCase().includes(query)));
    const place_=r=>ranks.get(r.id)?.position??1e9;
    shown.sort((a,b)=>sort==='priority'&&isTickets?place_(a)-place_(b)||b.id-a.id:sort==='oldest'?a.id-b.id:sort==='title'?a.title.localeCompare(b.title,'sk')||b.id-a.id:sort==='updated'?(b.updated_at||'').localeCompare(a.updated_at||'')||b.id-a.id:b.id-a.id);
-   if(!shown.length){items.replaceChildren(el('div','ticket-card empty',text('p',!rows.length?(isTickets?'Zatiaľ žiadne tickety.':'Zatiaľ žiadne tasky.'):'Tomuto výberu nič nezodpovedá.'),!rows.length&&isTickets?note('Vytvorte ticket tlačidlom hore, alebo priamo z výsledku vyšetrovania incidentu.'):null));return}
+   if(!shown.length){items.replaceChildren(el('div','ticket-card empty',text('p',!rows.length?(isTickets?'Zatiaľ žiadne tickety.':'Zatiaľ žiadne tasky.'):'Tomuto výberu nič nezodpovedá.'),!rows.length&&isTickets&&writer()?note('Vytvorte ticket tlačidlom hore, alebo priamo z výsledku vyšetrovania incidentu.'):rows.length?note('Skúste zmeniť filter alebo hľadaný text.'):null));return}
    items.replaceChildren(...shown.map(r=>{
     if(isTickets){const rank=ranks.get(r.id),why=rank?.reasons.length?text('span','Prečo: '+rank.reasons.slice(0,3).map(x=>x.text).join(' · '),'ticket-why'):null;
      const item=rowCard(()=>openTicket(r.id),[text('span','#'+r.id,'ticket-id'),text('strong',r.title),text('span',r.s.next,'ticket-next'),why].filter(Boolean),[levelPill(rank),pill(r.s.label,r.s.tone),progress(r.s)].filter(Boolean));if(rank)item.classList.add('level-'+rank.level);return item}
@@ -145,7 +151,7 @@ function list(){
   const shared=(triage?.clusters||[]).map(group=>window.DrClusters.card(group,{headers:()=>({'X-User':'samko','X-Role':role,'X-Project':'demo'}),canConfirm:writer(),openTicket,reload:openTask}));
   const start=writer()?button(creating?'Zavrieť formulár':isTickets?'+ Nový ticket':'+ Nový task',()=>{creating=!creating;list()},creating?'secondary':'primary'):note('Ako pozorovateľ môžete údaje iba čítať.');
   paint();
-  return [el('div','ticket-intro',text('p',isTickets?'Nahlásené problémy. Ticket sa uzavrie sám, keď sú potvrdené všetky jeho povinné opravy.':'Práce, ktoré riešia tickety. Jedna oprava môže vyriešiť viac ticketov naraz.'),start),overview,creating&&writer()?(isTickets?newTicketForm():newTaskForm()):null,...shared,bar,items,isTickets&&triage?note('Závažnosť počítajú pravidlá z popisu, veku, porúch v okolí a ručného zadania. Váhy sú návrh na ukážku.'):null];
+  return [el('div','ticket-intro',text('p',isTickets?'Nahlásené problémy. Otvorte ticket pre jeho stav a ďalší postup.':'Práce, ktoré riešia tickety. Jedna oprava môže vyriešiť viac ticketov naraz.'),start),overview,creating&&writer()?(isTickets?newTicketForm():newTaskForm()):null,...shared,bar,items,isTickets?(triage?note('Závažnosť počítajú pravidlá z popisu, veku, porúch v okolí a ručného zadania. Váhy sú návrh na ukážku.'):note('Závažnosť sa nepodarilo načítať.')):null];
  });
 }
 
@@ -356,7 +362,7 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   priorityBox=el('section','ticket-card',el('div','ticket-header',text('h3','Závažnosť'),levelPill(rank)),text('p','Skóre: '+rank.score,'ticket-note'),rank.reasons.length?why:note('Žiadne pravidlo zvyšujúce závažnosť sa neuplatnilo.'));
   if(writer()){const manual=select(SEVERITIES,rank.manual?String(rank.manual):'');manual.onchange=()=>act(manual,()=>api('PATCH','/api/tickets/'+t.id,{description:withSeverity(t.description,manual.value),expected_version:t.version}),'Závažnosť je uložená.',true);priorityBox.append(field('Zadať ručne',manual,'Ručné zadanie je spodná hranica, pravidlá ju môžu zvýšiť.'))}
  }
- return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,metadata,summary,work,external),el('aside','ticket-side',priorityBox,edit,manage,history(audit,names)))];
+ return [outcome(),el('div','ticket-layout',el('div','ticket-main',header,steps,metadata,summary,window.DrWorksheet?.create(t),window.DrFieldwork?.create(t),work,external),el('aside','ticket-side',priorityBox,edit,manage,history(audit,names)))];
 })}
 
 function showTask(id){return draw('task-detail',async()=>{
@@ -391,14 +397,14 @@ function resultButton(root,data,report){
   root.append(el('div','ticket-row',note('Vytvoriť ticket a opravu môže operátor alebo supervízor. Vaša rola: '+ROLE_NAME[role]+'.')));
   return;
  }
- const key=(location.hash||'')+'|'+data.title+'|'+data.action;
+ const key=(location.hash||'')+'|'+data.title+'|'+data.action+'|'+incidentMarker(data);
  if(!resultRetry||resultRetry.key!==key)resultRetry={key,made:{}};
  const made=resultRetry.made;
  const b=button('Vytvoriť ticket a opravu',async()=>{
   if(!writer()){message.textContent=ERRORS[403];return}
   b.disabled=true;message.textContent='';
   try{
-   made.ticket=made.ticket||await api('POST','/api/tickets',{title:data.title,description:report.verdict_name});
+   made.ticket=made.ticket||await api('POST','/api/tickets',{title:data.title,description:(report.verdict_name||'')+incidentMarker(data)});
    made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:data.action});
    await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id});
    const id=made.ticket.id;resultRetry=null;openTicket(id);
@@ -409,7 +415,7 @@ function resultButton(root,data,report){
 }
 
 const roleSelect=$('ticket-role');roleSelect.value=role;
-roleSelect.onchange=()=>{role=roleSelect.value;try{localStorage.setItem('nodus-role',role)}catch(e){}confirming=null;creating=false;if(!$('result-screen').hidden){window.renderResult?.();return}if(visible())refresh()};
+roleSelect.onchange=()=>{role=roleSelect.value;confirming=null;creating=false;if(!$('result-screen').hidden){window.renderResult?.();return}if(visible())refresh()};
 $('nav-tickets').onclick=()=>{tab='tickets';search='';creating=false;openList()};
 ['tickets','tasks'].forEach(name=>$('tab-'+name).onclick=()=>{tab=name;search='';creating=false;list()});
 $('ticket-back').onclick=()=>{tab='tickets';openList()};

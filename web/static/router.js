@@ -14,6 +14,9 @@ render=()=>{drawn();if(!$('investigation').hidden&&state.id)set(caseRoute('inves
 const originalDetail=openDetail;
 openDetail=title=>{originalDetail(title);if(DETAILS[title]&&state.id)set('detail/'+DETAILS[title]+'/'+state.id+'/'+state.step)};
 window.DrRoute={set};
+// A manual edit of the address (or browser back/forward) reloads once, so the
+// existing restore logic opens the right screen. replaceState never fires this.
+window.addEventListener('hashchange',()=>location.reload());
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function restore(){
  const [name,argument,extra,stepArg]=initial.split('/');

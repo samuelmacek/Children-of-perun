@@ -49,9 +49,13 @@ def run_providers(ctx: IncidentContext, providers: dict | None = None) -> dict[s
     return out
 
 
-def refresh(ctx: IncidentContext, providers: dict | None = None) -> dict[str, Any]:
-    """Idempotent: re-fetching the same data does not add duplicate evidence."""
-    results = run_providers(ctx, providers)
+def refresh(ctx: IncidentContext, providers: dict | None = None,
+            results: dict[str, ProviderResult] | None = None) -> dict[str, Any]:
+    """Idempotent: re-fetching the same data does not add duplicate evidence.
+
+    ``results`` lets a caller that already ran the providers reuse them instead
+    of paying for a second round of network waits."""
+    results = results if results is not None else run_providers(ctx, providers)
     st = _STORE.setdefault(ctx.incident_id, {"results": {}, "evidence_keys": set()})
     added = 0
     for r in results.values():

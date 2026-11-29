@@ -1,8 +1,9 @@
 """Safe, small HTTP client for external providers (stdlib only).
 
-Trusted hosts only (no SSRF), timeouts, max 1 retry on transient errors,
+Trusted hosts only (no SSRF), timeouts, max 1 retry on transient server errors
+(5xx/429; a timeout or unreachable host fails fast and is not retried),
 HTTP 429 + Retry-After respected (no retry if it asks for > 10 s), response
-size cap, TTL cache keyed by URL.
+size cap, TTL cache keyed by URL, short cooldown after a network failure.
 """
 from __future__ import annotations
 
@@ -17,6 +18,9 @@ from urllib.parse import urlsplit
 TRUSTED_HOSTS = {"api.open-meteo.com", "archive-api.open-meteo.com", "opendata.shmu.sk"}
 TIMEOUT = float(os.environ.get("DRHOUSE_EXT_TIMEOUT", "8"))
 MAX_BYTES = int(os.environ.get("DRHOUSE_EXT_MAX_BYTES", str(5_000_000)))
+# After a timeout / unreachable host, stop hammering it for a while. Keeps an
+# offline demo responsive instead of waiting the full timeout on every click.
+OFFLINE_COOLDOWN = float(os.environ.get("DRHOUSE_EXT_OFFLINE_COOLDOWN", "45"))
 USER_AGENT = "DrHouse-Hackathon/1.0 (non-commercial research prototype)"
 
 
@@ -29,6 +33,7 @@ class HttpError(Exception):
 
 
 _cache: dict[str, tuple[float, bytes]] = {}
+_offline_until: dict[str, float] = {}
 
 
 @lru_cache(maxsize=1)
@@ -55,6 +60,9 @@ def get(url: str, ttl: float = 900.0, retries: int = 1, opener=None) -> tuple[by
     hit = _cache.get(url)
     if hit and time.time() - hit[0] < ttl:
         return hit[1], True
+    now = time.time()
+    if _offline_until.get(host, 0.0) > now:
+        raise HttpError("network", f"{host}: zdroj bol pred chvíľou nedostupný (sieť)")
     open_ = opener or _open
     attempt = 0
     while True:
@@ -83,13 +91,15 @@ def get(url: str, ttl: float = 900.0, retries: int = 1, opener=None) -> tuple[by
         except HttpError:
             raise
         except (TimeoutError, urllib.error.URLError, OSError) as e:
+            # A timeout already spent the whole budget and a dead link will not
+            # answer the second time either; retrying only doubles the wait.
             is_timeout = isinstance(e, TimeoutError) or "timed out" in str(e).lower()
-            if attempt < retries:
-                attempt += 1
-                time.sleep(0.5)
-                continue
-            raise HttpError("timeout" if is_timeout else "network", str(e)) from e
+            _offline_until[host] = time.time() + OFFLINE_COOLDOWN
+            message = (f"{host}: zdroj neodpovedal do časového limitu (timeout)" if is_timeout
+                       else f"{host}: zdroj sa nepodarilo spojiť (sieť nedostupná)")
+            raise HttpError("timeout" if is_timeout else "network", message) from e
 
 
 def clear_cache() -> None:
     _cache.clear()
+    _offline_until.clear()

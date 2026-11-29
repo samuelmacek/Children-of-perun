@@ -163,6 +163,7 @@ body .site-header .brand{padding:0}
 body .brand-logo{width:118px}
 body .brand-stack small{display:none}
 body .role-switch{display:flex;align-items:center;gap:8px;padding:0;margin:0;font-size:0}
+body .role-switch[hidden]{display:none}
 body .role-switch select{font-size:14px;min-height:40px;max-width:170px}
 body .site-header nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:0;background:#ffffff;border-top:1px solid #dddddd;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
 body .site-header nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:6px 2px;border-radius:8px;font-size:12px;line-height:1.2;text-align:center;white-space:nowrap;box-shadow:none;color:#454545;background:none}
@@ -469,4 +470,35 @@ input:focus-visible,textarea:focus-visible{outline:2px solid #737373;outline-off
 
 .proof-content table{width:100%;border-collapse:collapse;table-layout:fixed}.proof-content th,.proof-content td{text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:normal;min-width:0;padding:8px 6px;border-bottom:1px solid #e5e5e5}.proof-content .table-scroll table{min-width:0}@media(max-width:500px){.proof-content th,.proof-content td{font-size:12px;padding:7px 3px;overflow-wrap:break-word;hyphens:auto}}
 @media(max-width:500px){#data-screen td{white-space:nowrap}}
+
+/* Long place and ticket names must stay within their cards on narrow screens. */
+:is(#places-screen,#tickets-screen,#ticket-detail,#task-detail) :is(.ticket-card,.ticket-item,.ticket-item-main,.ticket-item-side,.ticket-note){min-width:0;overflow-wrap:anywhere}
+#places-screen .ticket-chips button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .analytics-route-link{background:none;border:0;padding:0;margin:0 0 20px;color:#8f004a;font:inherit;font-weight:700;cursor:pointer}
+
+/* Technician worksheet */
+.worksheet, .worksheet-content { min-width: 0; overflow-wrap: anywhere; }
+.worksheet-content h4 { margin: 1rem 0 .3rem; }
+.worksheet-content p { margin: .3rem 0; }
+.worksheet-actions { flex-wrap: wrap; margin-top: 1rem; }
+@media print {
+  body:has(.worksheet[open]) * { visibility: hidden !important; }
+  body:has(.worksheet[open]) .worksheet,
+  body:has(.worksheet[open]) .worksheet * { visibility: visible !important; }
+  body:has(.worksheet[open]) .worksheet { position: absolute; inset: 0; width: 100%; border: 0; box-shadow: none; }
+  body:has(.worksheet[open]) .worksheet-actions,
+  body:has(.worksheet[open]) .worksheet-actions *,
+  body:has(.worksheet[open]) .worksheet [role="status"] { visibility: hidden !important; }
+}
+
+.fieldwork, .fieldwork-content, .fieldwork-controls { min-width: 0; }
+.fieldwork-content, .fieldwork-controls { overflow-wrap: anywhere; }
+.fieldwork-controls { margin-top: 1rem; }
+.fieldwork-controls select { max-width: 100%; }
+.fieldwork-verdict { font-weight: 700; }
+.fieldwork-hours { padding-left: 1.3rem; }
+.fieldwork-hours li { margin: .45rem 0; }
+
+/* Texts for dispatcher and customer */
+.briefing-field{display:grid;gap:6px;margin:12px 0}
+.briefing-field textarea{width:100%;box-sizing:border-box;resize:vertical}

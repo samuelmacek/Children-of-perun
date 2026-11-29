@@ -50,6 +50,7 @@ def test_result_button_permissions_and_lost_response_retry(tmp_path):
          for(const id of ['result-screen','tickets-screen','ticket-detail','task-detail'])document.getElementById(id).hidden=true;
          vm.createContext(ctx);
          vm.runInContext(fs.readFileSync('web/static/tickets.js','utf8'),ctx,{filename:'tickets.js'});
+         const picker=document.getElementById('ticket-role');picker.value=role;picker.onchange();
          return {ctx,calls,route};
         }
         (async()=>{

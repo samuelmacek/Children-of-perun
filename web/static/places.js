@@ -140,7 +140,9 @@ function paintNetwork(canvas,net,view,w,h){
 function tileMap(holder,place){
  const canvas=node('canvas',undefined,'map-network');let net=null;
  let abroad=[];
- const tiles=el('div','map-tiles'),lines=el('div','map-tiles map-borders'),overlay=svg('svg',{class:'map-overlay','aria-hidden':'true'}),warning=text('p','Mapové dlaždice sa nenačítali. Zobrazujeme schematickú mapu bez podkladu.','map-offline');warning.hidden=true;
+ const tiles=el('div','map-tiles'),lines=el('div','map-tiles map-borders'),overlay=svg('svg',{class:'map-overlay','aria-hidden':'true'}),warning=text('p','','map-offline');warning.hidden=true;
+ let tilesDown=false,bordersDown=false,borderFailed=0;
+ const updateWarning=()=>{warning.textContent=tilesDown&&bordersDown?'Mapové dlaždice ani hranice ZBGIS sa nenačítali. Zobrazujeme schematickú mapu bez podkladu a hraníc.':bordersDown?'Hranice ZBGIS sa nenačítali. Administratívne hranice nie sú zobrazené.':tilesDown?'Mapové dlaždice sa nenačítali. Zobrazujeme schematickú mapu bez podkladu.':'';warning.hidden=!tilesDown&&!bordersDown};
  const view={lon:place.lon,lat:place.lat,z:place.population>100000?12:place.population>20000?13:place.kind==='obec'?14:15};
  const home={...view};let ring=[],points=[],gear=null,focus=null,loaded=0,failed=0,moved=false;const cache=new Map();let onView=null,onPick=null,onMast=null,targets=[],hooks=[];
  const stage=el('div','map-stage',tiles,lines,warning);stage.append(overlay);stage.append(canvas);stage.classList.add('own');countryOutline().then(rings=>{abroad=rings;draw()});let problems=[];
@@ -156,8 +158,8 @@ function tileMap(holder,place){
   const [cx,cy]=toPixels(view.lon,view.lat,view.z),left=cx-w/2,top=cy-h/2,level=Math.round(view.z),side=TILE*2**(view.z-level),count=2**level,wanted=new Set();
   for(let x=Math.floor(left/side);x<=Math.floor((left+w)/side);x++)for(let y=Math.floor(top/side);y<=Math.floor((top+h)/side);y++){
    if(x<0||y<0||x>=count||y>=count)continue;const key=level+'/'+x+'/'+y;wanted.add(key);let img=cache.get(key);
-   if(!img){img=node('img');img.alt='';img.draggable=false;img.dataset.tile=key;img.onload=()=>{loaded++;warning.hidden=true;img.dataset.ready='1';queue()};img.onerror=()=>{failed++;if(!loaded&&failed>2){warning.hidden=false;stage.classList.remove('tiles-loading')}img.remove();cache.delete(key)};img.src='https://tile.openstreetmap.org/'+key+'.png';cache.set(key,img);tiles.append(img);
-    const line=node('img');line.alt='';line.draggable=false;line.onerror=()=>line.remove();line.src=borderUrl(level,x,y);img.edge=line;lines.append(line)}
+   if(!img){img=node('img');img.alt='';img.draggable=false;img.dataset.tile=key;img.onload=()=>{loaded++;tilesDown=false;updateWarning();img.dataset.ready='1';queue()};img.onerror=()=>{failed++;if(!loaded&&failed>2){tilesDown=true;updateWarning();stage.classList.remove('tiles-loading')}img.remove();cache.delete(key)};img.src='https://tile.openstreetmap.org/'+key+'.png';cache.set(key,img);tiles.append(img);
+    const line=node('img');line.alt='';line.draggable=false;line.onload=()=>{borderFailed=0;bordersDown=false;updateWarning()};line.onerror=()=>{borderFailed++;if(borderFailed>2)bordersDown=true;updateWarning();line.remove()};line.src=borderUrl(level,x,y);img.edge=line;lines.append(line)}
   }
   const pending=[...wanted].some(key=>!cache.get(key)?.dataset.ready);
   cache.forEach((img,key)=>{
@@ -275,8 +277,8 @@ function ticketEvidence(ticket,canWrite,assign){
  if(!found){
   if(!canWrite){section.append(text('p','Ticket nemá priradené miesto.','ticket-note'));return section}
   const search=node('input');search.type='search';search.placeholder='Obec alebo mestská časť';search.setAttribute('aria-label','Miesto poruchy');const list=el('div','ticket-list');let timer;
-  search.oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const query=search.value.trim();if(query.length<2){list.replaceChildren();return}
-   try{const places_=await getJson('/api/places?q='+encodeURIComponent(query));if(search.value.trim()!==query)return;list.replaceChildren(...places_.slice(0,6).map(p=>{const b=button(p.name+' · '+(p.district?'okres '+p.district:p.region),()=>assign(b,p),'chip');return b}))}catch(e){list.replaceChildren(text('p','Vyhľadávanie teraz nefunguje.','ticket-note'))}},180)};
+  search.oninput=()=>{clearTimeout(timer);const query=search.value.trim();list.replaceChildren();if(query.length<2)return;list.replaceChildren(text('p','Hľadám miesto…','ticket-note is-loading'));timer=setTimeout(async()=>{
+   try{const places_=await getJson('/api/places?q='+encodeURIComponent(query));if(search.value.trim()!==query)return;list.replaceChildren(...(places_.length?places_.slice(0,6).map(p=>{const b=button(p.name+' · '+(p.district?'okres '+p.district:p.region),()=>assign(b,p),'chip');return b}):[text('p','Miesto sa nenašlo. Skúste iný názov.','ticket-note')]))}catch(e){if(search.value.trim()===query)list.replaceChildren(text('p','Vyhľadávanie teraz nefunguje. Skúste to znova.','ticket-note'))}},180)};
   section.append(text('p','Najprv priraďte miesto. Potom k tomu miestu a času zistíte počasie, slnko a výstrahy SHMÚ.','ticket-note'),search,list);return section;
  }
  const identifier=found[1],saved=gathered.get(ticket.id),start=node('input');start.type='datetime-local';start.value=saved?.start||localInput(ticket.created_at||Date.now());start.max=localInput(Date.now());start.setAttribute('aria-label','Začiatok poruchy');
@@ -304,7 +306,7 @@ function ticketEvidence(ticket,canWrite,assign){
 }
 
 function ticketBox(place){
- const box=el('section','ticket-card',text('h3','Poruchy na tomto mieste')),listing=el('div','ticket-list');
+ const box=el('section','ticket-card',text('h3','Poruchy na tomto mieste')),listing=el('div','ticket-list',text('p','Načítavam poruchy…','ticket-note is-loading'));
  const headers=()=>({'X-User':'samko','X-Role':$('ticket-role').value,'X-Project':'demo'}),tag='(miesto '+place.id+')';
  const load=async()=>{
   try{const response=await fetch('/api/tickets',{headers:headers()});if(!response.ok)throw Error();const here=(await response.json()).filter(t=>(t.description||'').includes(tag));
@@ -354,7 +356,7 @@ function showCountry(){
  window.DrRoute?.set(networkOn?'network':'places');
  const n=++sequence;chosen=null;selectedPart='';$('places-search').value='';$('places-results').replaceChildren();
  const holder=el('div','place-canvas');
- $('places-detail').replaceChildren(el('section','ticket-card place-map country-map-card',holder,text('p','Mapu ťahajte, približujte kolieskom, prstami alebo tlačidlami a kliknite na obec. Pri priblížení pribúdajú menšie obce a hranice okresov a obcí; kliknúť sa dá kamkoľvek do obce. Stožiare a napájanie zobrazíte po otvorení obce. Zoznam obcí: GeoNames (CC BY 4.0).','ticket-note')));
+ $('places-detail').replaceChildren(el('section','ticket-card place-map country-map-card',holder,text('p','Vyhľadajte obec alebo na ňu kliknite v mape. Mapu môžete posúvať a približovať; pri priblížení sa zobrazia ďalšie obce a hranice. Stožiare a napájanie nájdete v detaile obce. Zoznam obcí: GeoNames (CC BY 4.0).','ticket-note')));
  const map=tileMap(holder,{overview:true,lon:19.7,lat:48.7,name:'Slovensko',kind:'obec',population:200000});
  holder.before(networkPanel(map,()=>n===sequence));
  let timer=null,asked='';
@@ -368,7 +370,7 @@ async function openPlace(place,part=''){
  const n=++sequence;chosen=place;selectedPart=part;window.DrRoute?.set('place/'+place.id);
  const root=$('places-detail');$('places-results').replaceChildren();$('places-search').value=place.name;
  const holder=el('div','place-canvas');
- const parts=el('div','ticket-chips'),conditions=el('div','ticket-side',text('p','Zisťujem aktuálne počasie a výstrahy…','ticket-note is-loading')),tickets=el('div','',ticketBox(place));
+ const parts=el('div','ticket-chips',text('p','Načítavam časti a okolie…','ticket-note is-loading')),conditions=el('div','ticket-side',text('p','Zisťujem aktuálne počasie a výstrahy…','ticket-note is-loading')),tickets=el('div','',ticketBox(place));
  root.replaceChildren(el('div','',button('← Celé Slovensko',()=>{networkOn=false;showCountry()},'text-button'),text('h2',(part?part+' · ':'')+place.name),text('p',placeLine(place)+(place.population?' · '+place.population.toLocaleString('sk-SK')+' obyvateľov':''),'ticket-note')),
   el('div','ticket-layout place-layout',el('div','ticket-main',el('section','ticket-card place-map',holder,text('p','Zoznam obcí a častí: GeoNames (CC BY 4.0). Presné miesto poruchy mapa neurčuje.','ticket-note')),el('section','ticket-card',text('h3','Časti a okolie'),parts),tickets),conditions));
  const map=tileMap(holder,place);
@@ -377,16 +379,17 @@ async function openPlace(place,part=''){
  getJson('/api/places/boundary?id='+place.id).then(data=>{if(n===sequence)map.outline(data.boundary)}).catch(()=>{});
  getJson('/api/places/parts?id='+place.id).then(list=>{if(n!==sequence)return;map.localities(list);
   parts.replaceChildren(...(list.length?list.map(p=>{const b=button(p.name,()=>{selectedPart=selectedPart===p.name?'':p.name;map.focus(selectedPart?p:null);tickets.replaceChildren(ticketBox(place));parts.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x.textContent===selectedPart)))},'chip');b.setAttribute('aria-pressed',String(p.name===selectedPart));return b}):[text('p','V zozname nie sú pre toto miesto uvedené menšie časti.','ticket-note')]));
- }).catch(()=>{});
+ }).catch(()=>{if(n===sequence)parts.replaceChildren(text('p','Časti a okolie sa nepodarilo načítať. Skúste miesto otvoriť znova.','ticket-note'))});
 }
 
 $('places-search').oninput=()=>{
- clearTimeout(searchTimer);const query=$('places-search').value.trim(),results=$('places-results');
+ clearTimeout(searchTimer);const query=$('places-search').value.trim(),results=$('places-results');results.replaceChildren();
+ if(query.length<2){if(!query&&chosen)showCountry();return}
+ results.replaceChildren(text('p','Hľadám miesto…','ticket-note is-loading'));
  searchTimer=setTimeout(async()=>{
-  if(query.length<2){results.replaceChildren();if(!query&&chosen)showCountry();return}
   try{const found=await getJson('/api/places?q='+encodeURIComponent(query));if($('places-search').value.trim()!==query)return;
    results.replaceChildren(...(found.length?found.map(p=>button(undefined,()=>openPlace(p),'ticket-card ticket-item')).map((b,i)=>{b.append(el('span','ticket-item-main',text('strong',found[i].name),text('span',placeLine(found[i]),'ticket-next')));return b}):[text('p','Také miesto v zozname nie je.','ticket-note')]))}
-  catch(e){results.replaceChildren(text('p','Vyhľadávanie potrebuje bežiaci server.','ticket-note'))}
+  catch(e){if($('places-search').value.trim()===query)results.replaceChildren(text('p','Vyhľadávanie potrebuje bežiaci server.','ticket-note'))}
  },180);
 };
 $('places-form').onsubmit=e=>{e.preventDefault();$('places-results').querySelector('button')?.click()};

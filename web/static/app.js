@@ -49,7 +49,7 @@ function renderOpinionPath(root,history){
 function renderResult(){
  const root=$('result'),d=state.data,r=d.report;
  root.replaceChildren();
- $('result-title').textContent=(r.status==='DIAGNOSED'?'Príčina: ':r.status==='MULTIPLE'&&r.second_cause?'Nepotvrdené. Dve podozrivé príčiny: ':'Príčina nie je potvrdená. Podozrenie: ')+r.verdict_name+(r.status==='MULTIPLE'&&r.second_cause?' a '+r.second_cause.name:'')+'.';
+ $('result-title').textContent=(r.status==='DIAGNOSED'?'Príčina: ':r.status==='MULTIPLE'&&r.second_cause?'Nepotvrdené. Dve podozrivé príčiny: ':'Príčina nie je potvrdená. Podozrenie: ')+r.verdict_name+(r.status==='MULTIPLE'&&r.second_cause?' a '+r.second_cause.name:'');
  const summary=node('section',undefined,'result-summary');
  summary.append(node('p',r.status==='DIAGNOSED'?'ZÁVER VYŠETROVANIA':'PRACOVNÝ ZÁVER','result-eyebrow'));
  if(r.status==='MULTIPLE')summary.append(node('p','Overujeme dve možné príčiny a záver zatiaľ nie je potvrdený.'));
@@ -72,6 +72,7 @@ function renderResult(){
  const timelineButton=node('button','Časová os prípadu','evidence-open');timelineButton.onclick=openIncidentTimeline;links.append(timelineButton);
  const routeButton=node('button','Trasa spojenia na mape','evidence-open');routeButton.onclick=()=>window.DrRouteScreen?.open(state.id);links.append(routeButton);
  root.append(links);
+ if(window.DrBriefing){const texts=node('div');root.append(texts);window.DrBriefing.mount(texts,state.id,state.step,state.disabled)}
  const addDetails=(title,fill)=>{const box=node('details','','result-section');box.append(node('summary',title));fill(box);root.append(box);return box};
  addDetails('Prečo tento záver a celé znenie dôkazov',box=>{
   if(window.DrInsight){window.DrInsight.anchoring(box,r.anchoring);if(r.status==='UNDETERMINED')window.DrInsight.abduction(box,state.id)}

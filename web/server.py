@@ -55,6 +55,20 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
                 return
+            if url.path == '/api/fieldwork':
+                from web.fieldwork import fieldwork
+                q = parse_qs(url.query)
+                status, result = fieldwork(q.get('place', [''])[0], q.get('work', [''])[0])
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+                return
+            if url.path == '/api/briefing':
+                from web.briefing import briefing
+                q = parse_qs(url.query)
+                result = briefing(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+                return
             if url.path == '/api/triage':
                 status, result = triage.overview(self.headers)
                 body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()

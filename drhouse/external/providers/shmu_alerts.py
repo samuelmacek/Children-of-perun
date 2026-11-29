@@ -615,7 +615,7 @@ class ShmuAlertsProvider:
         if exc.kind == "rate_limited":
             warning = f"HTTP 429 (Retry-After {exc.retry_after or 'unknown'}s)"
         else:
-            warning = f"HTTP error ({exc.kind}): {exc}"
+            warning = f"Zdroj nedostupný ({exc.kind}): {exc}"
         return result(
             self,
             Status.UNAVAILABLE,
