@@ -39,3 +39,16 @@
 .analytics-answer p { line-height:1.45; }
 .analytics-disclosure { border-top:1px solid #e5e5e5; padding:10px 0; }
 @media(max-width:700px) { #analytics .headlines { grid-template-columns:1fr; gap:8px; } }
+#analytics .headlines{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.analytics-answer,.analytics-chart,.place-history-card,.place-history-compact{border:1px solid #dedede;border-radius:8px;padding:24px;min-width:0;overflow-wrap:anywhere;background:#fff}
+.analytics-answer h2,.place-history-card h3,.place-history-compact h2{font-size:18px;line-height:1.35}
+.analytics-answer p,.place-history-card p,.place-history-card li,.place-history-compact p{font-size:16px;line-height:1.55}
+.analytics-chart{margin:22px 0;padding:24px}.analytics-chart h2{font-size:20px}.analytics-chart .analytics-note{font-size:16px}
+.place-history-section{margin:28px 0}.place-history-section>p{font-size:16px;line-height:1.5}.place-history-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:20px 0}.place-history-card ul{padding-left:20px}.place-history-section summary,.place-history-compact button{color:#8f004a;font-weight:700;cursor:pointer}.place-history-compact{margin:24px 0}.investigation-grid .main-path #place-history-compact{order:9}.investigation-grid .main-path #investigation-details{order:10}
+@media(max-width:700px){#analytics .headlines,.place-history-grid{grid-template-columns:1fr}.analytics-answer,.analytics-chart,.place-history-card{padding:18px}.dashboard .kpi-grid{grid-template-columns:1fr}}
+.dashboard .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border:0}
+.dashboard .kpi,.dashboard .kpi:first-child,.dashboard .kpi:nth-child(3),.dashboard .kpi+.kpi{height:auto;min-height:150px;border:1px solid #dedede!important;border-radius:8px;padding:24px!important;background:#fff}
+.dashboard .kpi span{font-size:18px}.dashboard .kpi small{font-size:16px}
+@media(max-width:700px){.dashboard .kpi-grid{grid-template-columns:1fr}}
+
+.analytics-answer-number{display:block;font-size:32px;line-height:1.2;margin:8px 0;color:#8f004a}

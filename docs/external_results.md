@@ -17,6 +17,7 @@ Dataset má v našom adaptéri len 2 triedy a pravdivá trieda sa určuje podľa
 ## Ostatné
 - Optical soft a Cisco: uložené behy z 28. 11., **na aktuálnom kóde nezopakované**. Neuvádzať.
 - RCAEval RE2-TT (mikroslužby, nie telekom; 90 prípadov; beh z 28. 11., nezopakovaný): náš postup 80,0 %, jednoduchý štatistický základ **85,6 %**, prvý dojem 45,6 %. Smie sa uviesť len s týmto porovnaním a dátumom: základ sme neprekonali.
+- RCAEval RE2-TT, kontrola z 29. 11. na kóde 5a15bf9: iba 30 prípadov (prvé opakovanie každej kombinácie služby a poruchy). Služba na 1. mieste: nový kód 26/30, starý kód 25/30, jednoduchý základ 24/30. Presná dvojica služba a porucha: 10/30, predtým 12/30. Rozdiel je príliš malý na tvrdenie, že sme základ prekonali; všetkých 90 sa nezopakovalo.
 - TelecomTS: neuvádzať (skratka v sile signálu). Huawei csl_espk: neuvádzať ako reálne dáta (1 reálny a 5 simulovaných datasetov).
 - **Presnosť na dátach zo siete operátora nepoznáme.**
 

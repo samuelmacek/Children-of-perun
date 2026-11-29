@@ -121,15 +121,22 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Sources unavailable')
                     data = json.loads((Path(__file__).parent / 'analyst.json').read_text(encoding='utf-8'))[identifier]
                 body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
-            elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts',
+            elif url.path in ('/api/investigate', '/api/report', '/api/prediction', '/api/facts', '/api/place-history',
                               '/api/analytics-report'):
                 q = parse_qs(url.query)
                 data = investigate_situation(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
-                if url.path == '/api/facts':
+                if url.path == '/api/place-history':
+                    from web.history import history_view
+                    data = history_view(q.get('situation', ['a7'])[0], data)
+                    body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode('utf-8'); content = 'application/json; charset=utf-8'
+                elif url.path == '/api/facts':
                     data = investigate_situation(q.get('situation', ['a7'])[0], 999, [])
-                if url.path == '/api/analytics-report':
+                if url.path == '/api/place-history':
+                    pass
+                elif url.path == '/api/analytics-report':
                     from web.analytics import analytics_markdown
-                    body = analytics_markdown(data).encode(); content = 'text/markdown; charset=utf-8'
+                    from web.history import history_markdown
+                    body = (analytics_markdown(data) + '\n\n' + history_markdown(q.get('situation', ['a7'])[0], data)).encode('utf-8'); content = 'text/markdown; charset=utf-8'
                 elif url.path == '/api/facts':
                     data.pop('action', None)
                     data.pop('next_source', None)
@@ -142,7 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                     from web.predict import prediction
                     body = json.dumps(prediction(data), ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
                 elif url.path == '/api/report':
-                    body = markdown(data).encode(); content = 'text/markdown; charset=utf-8'
+                    from web.history import history_markdown
+                    body = (markdown(data) + '\n' + history_markdown(q.get('situation', ['a7'])[0], data)).encode('utf-8'); content = 'text/markdown; charset=utf-8'
                 else:
                     body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
             else:

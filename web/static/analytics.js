@@ -202,7 +202,7 @@ window.DrAnalytics=(()=>{
    ['Prečo',a.why.leader?`${d.report&&d.report.status==='DIAGNOSED'?'Potvrdená príčina':'Nepotvrdené podozrenie'}: ${a.why.leader.name} (skóre modelu ${a.why.leader.score} %).`:'Príčina zatiaľ nie je určená.'],
    ['Čo ďalej',(d.report&&d.report.status==='DIAGNOSED'&&d.action)||a.next_action||'Ďalší krok nie je dostupný.']
   ];
-  answers.forEach(([title,value])=>{const card=h('section',undefined,'analytics-answer');card.append(h('h2',title),h('p',value));head.append(card)});
+  answers.forEach(([title,value],i)=>{const card=h('section',undefined,'analytics-answer');card.append(h('h2',title));if(i===0&&a.timing.records)card.append(h('strong',fmt(a.timing.records),'analytics-answer-number'));if(i===1&&a.who.available)card.append(h('strong',fmt(a.who.total_affected),'analytics-answer-number'));card.append(h('p',value));head.append(card)});
   if(opts.incidentId)root.append(button('Zobraziť trasu na mape →',()=>window.DrRouteScreen?.open(opts.incidentId),'analytics-route-link'));
   timing(root,a,d,opts);
   const detail=(title,fill)=>{const box=h('details',undefined,'analytics-details analytics-disclosure');box.append(h('summary',title));root.append(box);fill(box)};
