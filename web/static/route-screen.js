@@ -105,8 +105,8 @@ window.DrRouteScreen=(()=>{
    groups.forEach(x=>list.append(el('li',x.name+': '+x.count+' dotknutých')));
    area.append(list);
   }else area.append(el('p','V dátach incidentu nie sú názvy ulíc ani sektorov, preto územie nevypisujeme.','analytics-note'));
-  const sectors=(route.sectors||[]).filter(x=>x.affected);
-  if(sectors.length){area.append(el('p','Zasiahnuté sektory: '+sectors.map(x=>x.label+' ('+x.affected+' z '+x.total+' buniek)').join(', ')+'. Tvar a dosah pokrytia je ukážkový odhad, nie meranie signálu.','analytics-note'))}
+  const sectors=(route.sectors||[]).filter(x=>x.affected&&x.label);
+  if(sectors.length){area.append(el('p','Zasiahnuté sektory: '+sectors.map(x=>String(x.node||'').replace('site:','')+' sektor '+x.label+' ('+x.affected+' z '+x.total+' buniek)').join(', ')+'. Tvar a dosah pokrytia je ukážkový odhad, nie meranie signálu.','analytics-note'))}
   area.append(el('p',route.case==='cell_gps'
    ?'Výseče sú ukážkový odhad pokrytia, nie meranie signálu. Počet obyvateľov ani zákazníkov z dát neodvodzujeme.'
    :'Rozsah DSLAM obvodu a ulíc je ukážkový odhad, nie presná geografia. Počet obyvateľov ani zákazníkov z dát neodvodzujeme.','analytics-note'));
