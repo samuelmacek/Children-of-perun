@@ -1,5 +1,7 @@
 # Dr. House – telco root-cause engine
 
+📚 Full documentation (Slovak): [documentation/](documentation/README.md)
+
 Hackathon TelIT 2026, Challenge #2. The engine finds the **hidden** cause of a problem in cases where the first explanation looks obvious. It also confirms the obvious answer when that answer is actually right.
 
 ## How it works
