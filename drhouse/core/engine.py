@@ -44,13 +44,20 @@ class Measured:
     sources: List[str]
     result: ObsResult
     reliability: float
+    quality_factor: float = 1.0
 
     @property
     def c(self) -> float:
-        """Effective probability that the measured value is correct."""
+        """Effective probability that the measured value is correct.
+
+        ``quality_factor`` (see :mod:`evidence`) shrinks a measurement whose
+        sensor is frozen, stale or otherwise suspicious.  It never turns a
+        measurement into its opposite and never turns ``None`` into absence.
+        """
         if self.result.value is None:
             return 0.5
-        return min(0.99, max(0.5, 0.5 + (self.result.confidence - 0.5) * self.reliability))
+        base = 0.5 + (self.result.confidence - 0.5) * self.reliability
+        return min(0.99, max(0.5, 0.5 + (base - 0.5) * self.quality_factor))
 
 
 @dataclass
@@ -103,13 +110,19 @@ class Engine:
         ds: Dataset,
         case: dict[str, Any] | None = None,
         early_stop: bool = False,
+        quality: bool = True,
+        temper: bool = True,
     ):
         self.ds = ds
-        self.case = case or find_case(ds.case)
+        embedded = ds.meta.get("kb") if isinstance(ds.meta.get("kb"), dict) else None
+        self.case = case or embedded or find_case(ds.case)
         self.ctx = build_context(ds, self.case)
         self.hyps: dict[str, dict] = self.case["hypotheses"]
         self.obs_defs: dict[str, dict] = self.case["observations"]
         self._cache: dict[str, Measured] = {}
+        self._quality: dict[str, dict[str, Any]] = {}
+        self.quality = quality
+        self.temper = temper
         self.early_stop = early_stop
 
     # ---------------------------------------------------------------- evidence
@@ -146,6 +159,12 @@ class Engine:
                 res,
                 self.reliability(d["sources"]),
             )
+            if self.quality:
+                from .evidence import assess_measurement
+
+                rec = assess_measurement(self, self._cache[obs_id])
+                self._quality[obs_id] = rec
+                self._cache[obs_id].quality_factor = rec["factor"]
         return self._cache[obs_id]
 
     def expects(self, h: str, obs_id: str) -> float:
@@ -166,17 +185,40 @@ class Engine:
         return p_true if value else 1 - p_true
 
     def posterior(self, measured: List[Measured], uniform: bool = False) -> dict[str, float]:
-        """Exact Bayes posterior (no source‑level tempering)."""
-        logp: dict[str, float] = {}
-        for h, hd in self.hyps.items():
-            lp = 0.0 if uniform else math.log(hd["prior"])
-            for m in measured:
-                lp += math.log(self.likelihood(h, m))
-            logp[h] = lp
+        """Exact Bayes posterior.
+
+        When ``temper`` is on, correlated observations are down-weighted by
+        :func:`evidence.aggregate_log_likelihood` so ten alarms from one event
+        are not ten independent confirmations.  The tempered result is a
+        conservative heuristic, not a calibrated probability.
+        """
+        if self.temper:
+            from .evidence import aggregate_log_likelihood
+
+            logp: dict[str, float] = {}
+            for h, hd in self.hyps.items():
+                lp = 0.0 if uniform else math.log(hd["prior"])
+                logp[h] = lp + aggregate_log_likelihood(self, h, measured)
+        else:
+            logp = {}
+            for h, hd in self.hyps.items():
+                lp = 0.0 if uniform else math.log(hd["prior"])
+                for m in measured:
+                    lp += math.log(self.likelihood(h, m))
+                logp[h] = lp
         mx = max(logp.values())
         w = {h: math.exp(v - mx) for h, v in logp.items()}
         z = sum(w.values())
         return {h: v / z for h, v in w.items()}
+
+    def evidence_quality(self) -> list[dict[str, Any]]:
+        """Quality records for every measurement taken so far (cached)."""
+        if not self._quality:
+            from .evidence import assessment
+
+            for o in self._cache:
+                self._quality[o] = assessment(self, [self._cache[o]])[0]
+        return [self._quality[o] for o in self._cache if o in self._quality]
 
     def log_lr(self, h: str, m: Measured, against: dict[str, float]) -> float:
         """Log‑likelihood ratio of h versus the posterior‑weighted mixture of others."""

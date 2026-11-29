@@ -1,0 +1,54 @@
+hero_dsl · rain · all: {'correct': 30}
+  no failure (no change, no wrong confirmation)
+hero_dsl · technician · all: {'correct': 30}
+  no failure (no change, no wrong confirmation)
+cell_gps · technician · all: {'correct': 14, 'leading': 16}
+  no failure (no change, no wrong confirmation)
+hero_dsl · rain · noisy: {'correct': 30}
+  no failure (no change, no wrong confirmation)
+hero_dsl · technician · noisy: {'correct': 30}
+  no failure (no change, no wrong confirmation)
+cell_gps · technician · noisy: {'correct': 13, 'leading': 17}
+  no failure (no change, no wrong confirmation)
+hero_dsl · rain · missing: {'correct': 16, 'leading': 14}
+  no failure (no change, no wrong confirmation)
+hero_dsl · technician · missing: {'leading': 13, 'correct': 17}
+  no failure (no change, no wrong confirmation)
+cell_gps · technician · missing: {'abstained': 16, 'correct': 14}
+  FAIL {'seed': 641623, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 237164, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 683576, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 596240, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 868804, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 790655, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 408870, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 439331, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 45166, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 647040, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 162600, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 183487, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 813656, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 595383, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 223100, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 675512, 'truth': 'Strata časovania GPS spôsobená stavebným žeriavom', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha rádia alebo antény v sektore', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+hero_dsl · rain · unknown: {'abstained': 30}
+  FAIL {'seed': 645248, 'truth': 'Elektrické impulzné rušenie z nového pouličného osvetlenia', 'outcome': 'abstained', 'fooled': True, 'changed': True, 'baseline': 'Porucha karty DSLAM', 'lead_verdict': 'Voda v káblovej spojke', 'lead_target': 'Voda v káblovej spojke'}
+hero_dsl · technician · unknown: {'abstained': 30}
+  no failure (no change, no wrong confirmation)
+cell_gps · technician · unknown: {'abstained': 14, 'wrong': 16}
+  FAIL {'seed': 473256, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 721442, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 150975, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 64948, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 624745, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 750020, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 749990, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 190338, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 136154, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 607783, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 595646, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 320062, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 828984, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 92718, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 577246, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}
+  FAIL {'seed': 559065, 'truth': 'Preťaženie siete rannou špičkou', 'outcome': 'wrong', 'fooled': False, 'changed': False, 'baseline': 'Chyba po aktualizácii programu', 'lead_verdict': 'Chyba po aktualizácii programu', 'lead_target': 'Chyba po aktualizácii programu'}

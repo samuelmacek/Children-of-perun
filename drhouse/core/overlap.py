@@ -1,6 +1,8 @@
-"""Conservative residual-evidence and cross-incident suspicions.
+"""Conservative cross-incident suspicions.
 
-These are heuristics, not a calibrated joint-cause probability model.
+These are heuristics, not a calibrated joint-cause probability model.  The
+single-investigation multi-fault decision lives in :mod:`composite`; this
+module keeps the cross-incident link detector.
 """
 from __future__ import annotations
 
@@ -8,40 +10,42 @@ from itertools import combinations
 import pandas as pd
 
 
-def _independent(items):
+def _within_side_disjoint(items):
+    """Original independence test: two observations on one side use different sources."""
     return any(set(a['sources']).isdisjoint(b['sources']) for a, b in combinations(items, 2))
 
 
 def residual_overlap(eng, inv):
+    """Legacy status adapter over :func:`drhouse.core.composite.suspicions`.
+
+    The support computation lives in :mod:`composite`, but the returned shape
+    and the meaning of ``independent`` remain the original ones: a second cause
+    is surfaced when it has at least two distinctive positive observations; the
+    pair is independent only when both sides use at least two observations with
+    disjoint sources and exactly one rival qualifies (an ambiguous residual is
+    not resolved by iteration order).  A weak pair is still returned with
+    ``independent=False`` so the status layer can downgrade a claim.
+    """
     leader = inv.verdict
-    if leader.lower() == 'unknown':
+    if str(leader).lower() == 'unknown' or leader not in eng.hyps:
         return None
-    candidates = []
-    for other in eng.hyps:
-        if other == leader or other.lower() == 'unknown':
-            continue
-        support = {leader: [], other: []}
-        for m in inv.measured.values():
-            if m.result.value is not True or m.c < 0.65:
-                continue
-            for h, rival in ((leader, other), (other, leader)):
-                # Positive, distinctive evidence; absence alone is never support.
-                if eng.expects(h, m.obs_id) >= 0.70 and eng.expects(rival, m.obs_id) <= 0.35:
-                    support[h].append({'obs': m.obs_id, 'question': m.question,
-                                       'evidence': m.result.evidence, 'sources': list(m.sources),
-                                       'confidence': round(m.c, 3)})
-        if len(support[other]) >= 2:
-            candidates.append((other, support))
+    measured = [m for m in inv.measured.values() if m.result.value is not None]
+    from .composite import suspicions
+
+    candidates = suspicions(eng, measured, leader)
     if not candidates:
         return None
-    # Ambiguous residuals are not resolved by arbitrary iteration order.
-    candidates.sort(key=lambda x: (-len(x[1][x[0]]), x[0]))
-    other, support = candidates[0]
-    enough = (_independent(support[leader]) and _independent(support[other])
+    best = candidates[0]
+    other = best['other']
+    leader_support = best['support'].get(leader, [])
+    second_support = best['support'].get(other, [])
+    enough = (_within_side_disjoint(leader_support)
+              and _within_side_disjoint(second_support)
               and len(candidates) == 1)
-    return {'id': other, 'name': eng.hyps[other]['name'],
-            'leader_evidence': support[leader], 'second_evidence': support[other],
-            'independent': enough}
+    return {'id': other, 'name': eng.hyps[other].get('name', other),
+            'leader_evidence': leader_support,
+            'second_evidence': second_support,
+            'independent': bool(enough)}
 
 
 def shared_change_suspicions(datasets, max_lag='7 days'):

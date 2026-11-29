@@ -215,8 +215,11 @@ def evaluate_status(
         if not is_missing:
             continue
 
-        # For failed observations we include *all* their sources, even if already available.
-        missing_srcs = obs_def.get("sources", [])
+        # A consulted source can still fail to produce a usable measurement, so a
+        # failed observation lists all its sources; an unmeasured one lists only
+        # the sources that have not been consulted yet.
+        missing_srcs = (list(obs_def.get("sources", [])) if m is not None else
+                        [s for s in obs_def.get("sources", []) if s not in available_sources])
         if not missing_srcs:
             continue
         gap = max(
@@ -253,7 +256,10 @@ def evaluate_status(
 
     if has_uncollected_shift and flip_margin <= FLIP_SAFETY_BUFFER:
         undetermined = True
-        reasons.append("Uncollected data sources could overturn the leading hypothesis in the worst case.")
+        if any(m.result.value is None for m in measured_map.values()):
+            reasons.append("Uncollected or unavailable observations could overturn the leading hypothesis in the worst case.")
+        else:
+            reasons.append("Uncollected data sources could overturn the leading hypothesis in the worst case.")
     elif raw_margin < MIN_LOG_ODDS_MARGIN:
         undetermined = True
         reasons.append("The evidence margin between the leading hypothesis and its closest rival is too narrow.")
@@ -319,18 +325,32 @@ def _single_status(eng, inv) -> dict[str, Any]:
 
 
 def investigation_status(eng, inv) -> dict[str, Any]:
-    """Return the existing status contract plus optional residual evidence."""
+    """Return the existing status contract plus coverage, phase and residual evidence."""
     from .overlap import residual_overlap
+    from .coverage import blocks_acceptance, critical_unexplained, summary as coverage_summary
+    from .openworld import next_question, phase as phase_of
 
     result = _single_status(eng, inv)
+    measured = [m for m in inv.measured.values() if m.result.value is not None]
+    result["coverage"] = coverage_summary(eng, measured)
+    result["unexplained"] = critical_unexplained(eng, measured)
+
     overlap = residual_overlap(eng, inv)
-    if overlap is None:
-        return result
-    independent = overlap.pop("independent")
-    result["second_cause"] = overlap
-    # Missing decisive data, open-set guards and other uncertainties still block claims.
+    independent = False
+    if overlap is not None:
+        independent = overlap.pop("independent")
+        result["second_cause"] = overlap
+
+    # Missing decisive data, open-set guards and other uncertainties still block
+    # a pair claim.  The pair is checked before the single-cause coverage guard:
+    # symptoms that contradict the leader are exactly what a second cause may
+    # explain, so they must not suppress a valid MULTIPLE suspicion.
     blocking = [r for r in result["status_reasons"] if not r.startswith("Multiple strongly contradictory")]
-    if independent and not result["missing_data"] and (result["status"] == "DIAGNOSED" or not blocking):
+    pair_claimable = bool(
+        overlap is not None and independent and not result["missing_data"]
+        and (result["status"] == "DIAGNOSED" or not blocking)
+    )
+    if pair_claimable:
         result["status"] = "MULTIPLE"
         result["status_reasons"] = ["Two hypotheses have distinct, independently sourced positive evidence; the pair is suspected, not confirmed."]
     elif result["status"] == "DIAGNOSED":
@@ -338,8 +358,30 @@ def investigation_status(eng, inv) -> dict[str, Any]:
         # evidence for a second cause is reported, but it does not revoke the claim.
         result["status_reasons"].append("Possible second cause noted; evidence is insufficient to claim it.")
     else:
-        result["status"] = "UNDETERMINED"
-        if not blocking or result["status_reasons"] == []:
-            result["status_reasons"] = []
-        result["status_reasons"].append("Possible second cause; evidence is insufficient to claim two causes.")
+        # ---- coverage guard: a single claim must account for the symptoms observed ----
+        if result["status"] == "DIAGNOSED":
+            blockers = blocks_acceptance(eng, measured, inv.verdict)
+            if blockers:
+                result["status"] = "UNDETERMINED"
+                result["status_reasons"] = [
+                    r for r in result["status_reasons"] if not r.startswith("All checks passed")
+                ] + blockers
+        if overlap is not None:
+            blocking = [r for r in result["status_reasons"] if not r.startswith("Multiple strongly contradictory")]
+            result["status"] = "UNDETERMINED"
+            if not blocking or result["status_reasons"] == []:
+                result["status_reasons"] = []
+            result["status_reasons"].append("Possible second cause; evidence is insufficient to claim two causes.")
+
+    # ---- open-world phase (additive; does not change the claim) --------------
+    # Stub engines in unit tests only expose hyps/expects; the phase must stay
+    # optional there instead of breaking the existing status contract.
+    obs_defs = getattr(eng, "obs_defs", {}) or {}
+    sources = getattr(getattr(eng, "ds", None), "sources", {}) or {}
+    all_sources = {s for d in obs_defs.values() for s in (d.get("sources") or [])} & set(sources)
+    final = getattr(inv, "final", None)
+    remaining = len(all_sources - set(getattr(final, "sources", ()) or ()))
+    ph = phase_of(result, remaining, getattr(inv, "early_stopped", False))
+    result["phase"] = ph
+    result["next_action"] = next_question(result, ph)
     return result

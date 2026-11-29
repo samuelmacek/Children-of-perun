@@ -1,0 +1,39 @@
+/* Sample route screen: shared map, legend and impact. */
+.route-banner { background: #fce4f0; color: #8f004a; border-left: 4px solid #e20074; padding: 10px 12px; font-size: 13px; margin: 12px 0 18px; }
+.route-map { height: 460px; border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; margin: 12px 0 18px; position: relative; }
+.route-map .place-canvas, .route-map .map-stage { height: 100%; }
+.route-map-frame { height: 460px; }
+.route-map-frame .map-stage { height: 100%; }
+.route-legend { display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: 12px; color: #555555; margin: 6px 0; }
+.route-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.route-legend-item svg { width: 46px; height: 10px; }
+.route-sample-note { color: #8f004a; font-size: 12px; line-height: 1.5; }
+.route-summary p { margin: 6px 0; font-size: 13px; }
+.route-impact { color: #333333; }
+.route-note { color: #737373; font-size: 12px; }
+.route-dependent { font-size: 13px; padding-left: 18px; }
+.route-dependent li { margin: 3px 0; }
+.route-connections { margin: 10px 0 18px; }
+.route-related-card { border: 1px solid #e5e5e5; border-radius: 6px; padding: 12px; margin: 10px 0; }
+.route-related-card h3 { margin: 0 0 4px; font-size: 15px; }
+.route-links { margin-top: 16px; }
+.route-marker { cursor: pointer; }
+.overview-map-column.overview-map-column { display: flex; flex-direction: column; align-items: stretch; }
+.overview-live-map { width: 100%; }
+.overview-live-map .map-stage { height: 380px; min-height: 0; border: 1px solid #e5e5e5; }
+.incident-map-frame { height: 300px; }
+.map-region-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.map-region-filter button { font-size: 12px; padding: 4px 8px; }
+.map-region-filter button.active { background: #8f004a; color: #ffffff; }
+.map-layers { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; font-size: 12px; color: #444444; }
+.map-layers label { display: inline-flex; align-items: center; gap: 6px; }
+.route-node-label { font-size: 11px; fill: #333333; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; }
+.route-node-label.big { font-size: 12px; font-weight: 600; }
+.route-segment-label { font-size: 10px; fill: #8f004a; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; }
+@media (max-width: 700px) {
+  .route-map, .route-map-frame { height: 330px; }
+  .overview-live-map .map-stage { height: 300px; }
+  .incident-map-frame { height: 240px; }
+  .route-legend { gap: 6px 12px; }
+  .route-legend-item span { font-size: 11px; }
+}

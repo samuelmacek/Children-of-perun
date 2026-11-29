@@ -1,0 +1,42 @@
+#data-screen{min-width:0;font-size:14px}
+#data-screen .topbar{padding:16px 24px;gap:12px;min-width:0}
+#data-screen .topbar h1{font-size:20px;line-height:1.3}
+#data-screen .situation-context{min-width:0;color:#737373;font-size:13px;overflow-wrap:anywhere}
+#data-screen .data-content{margin:16px 24px 32px;padding:0;min-width:0;overflow:visible;line-height:1.45}
+#data-screen .data-content>select{width:min(100%,360px);min-height:38px;margin-bottom:14px;font-size:14px}
+#data-screen .data-content p{overflow-wrap:anywhere}
+#data-screen .data-content>div>p:first-child{color:#737373;font-size:13px}
+#data-screen .scope-note{margin:12px 0;padding:10px 12px;border-radius:8px;flex-wrap:wrap;font-size:13px}
+#data-screen .data-tabs{display:flex;flex-wrap:nowrap;gap:6px;max-width:100%;overflow-x:auto;margin:14px 0;padding:2px 2px 6px}
+#data-screen .data-tabs button,#data-screen .chip-list button{flex:none;min-height:32px;padding:6px 12px;border:1px solid #ddd;border-radius:18px;background:#fff;color:#454545;font-size:13px;line-height:1.3;white-space:nowrap}
+#data-screen .data-tabs button.active,#data-screen .chip-list button.active{background:#fce4f0;border-color:#e20074;color:#8f004a;font-weight:700}
+#data-screen .data-controls{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid #e6e6e6;border-radius:10px;background:#fff}
+#data-screen .data-controls form{display:flex;flex:1 1 280px;gap:6px;margin:0;min-width:0}
+#data-screen .data-controls input{width:100%;min-height:36px;font-size:14px;padding:7px 10px}
+#data-screen .data-controls form button{flex:none;padding:7px 14px;border-radius:6px;font-size:13px}
+#data-screen .filter-details{flex:1 1 200px;min-width:0;margin:0;padding:8px 0;border:0;font-size:13px}
+#data-screen .filter-details summary{color:#8f004a}
+#data-screen .chip-list{margin:10px 0 0}
+#data-screen .chip-list p{gap:6px;margin:8px 0}
+#data-screen .chip-list button{white-space:normal;text-align:left;overflow-wrap:anywhere}
+#data-screen .data-count{margin:14px 0 8px;color:#737373;font-size:13px}
+#data-screen .data-content h2{font-size:15px;line-height:1.35;margin:20px 0 8px}
+#data-screen .data-content svg{display:block;width:100%;height:auto;max-height:150px;margin:8px 0 16px}
+#data-screen .data-content svg text{font-size:12px;fill:#737373}
+#data-screen .data-content svg rect{opacity:.7;cursor:pointer}
+#data-screen .data-content svg rect:hover,#data-screen .data-content svg rect:focus{opacity:1}
+#data-screen .table-scroll{max-width:100%;max-height:520px;overflow:auto;border:1px solid #e6e6e6;border-radius:8px}
+#data-screen .data-content table{min-width:600px;font-size:13px}
+#data-screen .data-content th,#data-screen .data-content td{padding:8px 10px;border-bottom:1px solid #eee;vertical-align:top}
+#data-screen .data-content th{position:sticky;top:0;z-index:1;background:#f5f5f6}
+#data-screen .data-content th button{padding:0;font-size:13px;text-align:left}
+#data-screen .data-content td button{padding:0;text-align:inherit;overflow-wrap:anywhere}
+#data-screen .data-content td button:hover{color:#8f004a;text-decoration:underline}
+#data-screen .data-content td.numeric{text-align:right;font-variant-numeric:tabular-nums}
+#data-screen .data-pages{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;margin:12px 0;color:#737373;font-size:13px}
+#data-screen .data-pages button{min-height:34px;padding:6px 10px;border:1px solid #ddd;border-radius:6px;color:#454545}
+#data-screen .data-content>div>p:has(>button){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+#data-screen .data-content>div>p>button{padding:6px 10px;border:1px solid #ddd;border-radius:6px;font-size:13px;text-align:left}
+#data-screen .data-content>div>button:last-child{margin:20px 0 0;color:#8f004a;text-decoration:underline}
+@media(max-width:1024px){#data-screen{padding-bottom:16px}#data-screen .data-content{overflow:visible}}
+@media(max-width:700px){#data-screen .topbar{padding:12px;gap:8px}#data-screen .topbar h1{font-size:18px}#data-screen .data-content{margin:12px 12px 24px}#data-screen .data-controls{gap:6px}#data-screen .filter-details{flex-basis:100%}#data-screen .data-pages{justify-content:space-between;gap:6px}}

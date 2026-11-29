@@ -14,6 +14,29 @@ window.DrCharts=(()=>{
  const metrics=[[d.unit,d.records.length],['Dotknuté položky',affected.size]];if(d.history.length)metrics.unshift(['Stopy',d.history.length]);
  if(inv.length)metrics.push(['Podiel v evidencii',fmt(inv.filter(x=>affected.has(x[d.inventory_key])).length/inv.length*100)+' %']);
  metrics.forEach(([label,value])=>{const p=html('p');p.append(html('strong',String(value)),html('span',label));head.append(p)});
+ // Compare only complete daily series already returned by the consulted source.
+ // The onset date is excluded because a daily mean can mix pre- and post-onset hours.
+ const onset=String(d.report?.onset||'').slice(0,10), onsetMs=Date.parse(onset+'T00:00:00Z');
+ const series=(d.chart_series||[]).filter(s=>['crc','uplink'].includes(s.id));
+ if(Number.isFinite(onsetMs)&&series.length){
+  const section=html('section');section.className='chart';section.append(html('h2','Pred začiatkom problému a po ňom'));
+  section.append(html('p',`Porovnanie siedmich celých dní pred a po dátume ${onset}. Deň začiatku vynechávame; ide o priemer denných priemerov, nie dôkaz príčiny.`));
+  let shown=0;
+  series.forEach(s=>{
+   const groups=[...new Set(s.rows.map(r=>r.group))];
+   groups.forEach(group=>{
+    const rows=s.rows.filter(r=>r.group===group&&Number.isFinite(r.value));
+    const before=rows.filter(r=>{const delta=(Date.parse(r.date+'T00:00:00Z')-onsetMs)/86400000;return delta>=-7&&delta<0});
+    const after=rows.filter(r=>{const delta=(Date.parse(r.date+'T00:00:00Z')-onsetMs)/86400000;return delta>0&&delta<=7});
+    if(new Set(before.map(r=>r.date)).size!==7||new Set(after.map(r=>r.date)).size!==7)return;
+    const mean=a=>a.reduce((sum,r)=>sum+r.value,0)/a.length, a=mean(before),b=mean(after);
+    const label=s.id==='crc'?'CRC chyby na meranie':'Vyťaženie uplinku (%)';
+    const row=html('p');row.append(html('strong',label+' · '+group),html('br'),html('span',`Pred: ${fmt(a)} · Po: ${fmt(b)} · Rozdiel: ${b-a>0?'+':''}${fmt(b-a)}${s.id==='uplink'?' p. b.':''}`));section.append(row);shown++;
+   });
+  });
+  if(!shown)section.append(html('p','Na porovnanie chýbajú úplné údaje za obe obdobia.'));
+  root.append(section);
+ }
  // Small multiples give each long hypothesis its own label and avoid colliding line ends.
  const hist=d.history, suspects=d.suspects, leader=suspects[0];
  if(hist.length&&leader){const h=60+suspects.length*61, svg=chart(root,'Skóre hypotéz počas vyšetrovania',`Aktuálne vedie ${leader.name} so skóre ${leader.score} %.`,h);
