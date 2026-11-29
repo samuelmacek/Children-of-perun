@@ -16,16 +16,25 @@ window.DrOverview=(()=>{
  target.replaceChildren();
  const visible=interactive&&filter.region?items.filter(i=>cityRegion[i.city]===filter.region):items;
  if(interactive&&window.DrMap){
-  const holder=html('div',undefined,'overview-live-map');
+  const holder=html('div',undefined,'overview-live-map place-canvas');
   const place={overview:true,lon:19.7,lat:48.7,name:'Slovensko',kind:'obec',population:200000};
   const layers={routes:false,area:false,links:false},routes=new Map(),loading=html('p','','caption');
   let onlyRelated=Boolean(filter.selected),allowed=filter.selected?new Set([filter.selected]):null;
   const shown=()=>onlyRelated&&allowed?visible.filter(i=>allowed.has(i.id)):visible;
   const points=new Map();
-  fetch('/api/map-points').then(r=>r.ok?r.json():{}).then(data=>{Object.entries(data).forEach(([id,point])=>points.set(id,point));map_.refresh()}).catch(()=>{});
+  fetch('/api/map-points').then(r=>r.ok?r.json():{}).then(data=>{Object.entries(data).forEach(([id,point])=>points.set(id,point));fitView();map_.refresh()}).catch(()=>{});
   const at0=item=>points.get(item.id)||{lat:item.lat,lon:item.lon};
   const build=()=>{const byCity=new Map();shown().forEach(item=>{const point=at0(item);const row=byCity.get(item.city)||{city:item.city,lat:point.lat,lon:point.lon,count:0,items:[]};row.count++;row.items.push(item);byCity.set(item.city,row)});return byCity};
   const map_=window.DrMap.tileMap(holder,place);
+  const fitView=()=>{
+   const cities=[...build().values()].filter(x=>x.lat!==undefined);
+   if(cities.length){
+    const selectedRow=cities.find(row=>filter.selected&&row.items.some(i=>i.id===filter.selected));
+    if(selectedRow){const pad=.05;map_.fit([selectedRow.lon-pad,selectedRow.lat-pad,selectedRow.lon+pad,selectedRow.lat+pad])}
+    else if(filter.region){const lons=cities.map(x=>x.lon),lats=cities.map(x=>x.lat),pad=.2;map_.fit([Math.min(...lons)-pad,Math.min(...lats)-pad,Math.max(...lons)+pad,Math.max(...lats)+pad])}
+    else map_.fit([16.7,47.6,22.7,49.7]);
+   }
+  };
   const loadSelected=async()=>{
    if(!filter.selected||!onlyRelated)return;
    try{const response=await fetch('/api/route?situation='+filter.selected+'&step=0');if(!response.ok)return;const route=await response.json();routes.set(filter.selected,route);allowed=new Set([filter.selected,...(route.related||[]).map(x=>x.id)]);map_.refresh()}catch(e){}
@@ -33,10 +42,12 @@ window.DrOverview=(()=>{
   const ensure=async()=>{
    if(routes.size)return;
    loading.textContent='Načítavam ukážkové trasy…';
+   loading.classList.add('is-loading');
    await Promise.all(visible.flatMap(item=>[item]).map(async item=>{
     try{const response=await fetch('/api/route?situation='+item.id+'&step=0');if(response.ok)routes.set(item.id,await response.json())}catch(e){}
    }));
    if(filter.selected&&onlyRelated){const own=routes.get(filter.selected);if(own)allowed=new Set([filter.selected,...(own.related||[]).map(x=>x.id)])}
+   loading.classList.remove('is-loading');
    loading.textContent=routes.size?'':'Ukážkové trasy sa nepodarilo načítať.';
    map_.refresh();
   };
@@ -52,21 +63,17 @@ window.DrOverview=(()=>{
     circle.onclick=go;circle.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
     overlay.append(circle,svg('text',{x,y:y-r-5,'text-anchor':'middle',class:'map-town'},row.city));});
   });
-  const layerBar=html('div','map-layers');
-  [['routes','Ukážkové trasy'],['area','Zasiahnuté územie (ukážkový odhad)'],['links','Možné súvislosti (nepotvrdené)']].forEach(([key,label])=>{const box=document.createElement('input');box.type='checkbox';box.checked=layers[key];box.onchange=()=>{layers[key]=box.checked;if((layers.routes||layers.area||layers.links)&&!routes.size)ensure();else map_.refresh()};const wrap=html('label','',box,html('span',label));layerBar.append(wrap)});
-  if(filter.selected){const box=document.createElement('input');box.type='checkbox';box.checked=onlyRelated;box.onchange=()=>{onlyRelated=box.checked;allowed=onlyRelated?new Set([filter.selected]):null;if(onlyRelated)loadSelected();map_.refresh()};layerBar.append(html('label','',box,html('span','Len vybraný incident a súvislosti')))}
+  const layerBar=html('div',undefined,'map-layers');
+  [['routes','Ukážkové trasy'],['area','Zasiahnuté územie (ukážkový odhad)'],['links','Možné súvislosti (nepotvrdené)']].forEach(([key,label])=>{const box=document.createElement('input');box.type='checkbox';box.checked=layers[key];box.onchange=()=>{layers[key]=box.checked;if((layers.routes||layers.area||layers.links)&&!routes.size)ensure();else map_.refresh()};const wrap=html('label');wrap.append(box,html('span',label));layerBar.append(wrap)});
+  if(filter.selected){const box=document.createElement('input');box.type='checkbox';box.checked=onlyRelated;box.onchange=()=>{onlyRelated=box.checked;allowed=onlyRelated?new Set([filter.selected]):null;if(onlyRelated)loadSelected();map_.refresh()};const wrap=html('label');wrap.append(box,html('span','Len vybraný incident a súvislosti'));layerBar.append(wrap)}
+  target.classList.add('overview-map-column');
   target.append(holder);
   holder.after(layerBar,loading);
-  const cities=[...build().values()].filter(x=>x.lat!==undefined);
-  if(cities.length){
-   const selectedRow=cities.find(row=>filter.selected&&row.items.some(i=>i.id===filter.selected));
-   if(selectedRow){const pad=.05;map_.fit([selectedRow.lon-pad,selectedRow.lat-pad,selectedRow.lon+pad,selectedRow.lat+pad])}
-   else if(filter.region){const lons=cities.map(x=>x.lon),lats=cities.map(x=>x.lat),pad=.2;map_.fit([Math.min(...lons)-pad,Math.min(...lats)-pad,Math.max(...lons)+pad,Math.max(...lats)+pad])}
-   else map_.fit([16.7,47.6,22.7,49.7]);
-  }
+  // Coordinates arrive from /api/map-points, so the view is fitted after they load.
+  fitView();
   if(onlyRelated&&filter.selected)loadSelected();
   const counts={};items.forEach(i=>{const r=cityRegion[i.city];counts[r]=(counts[r]||0)+1});
-  const bar=html('div','map-region-filter');
+  const bar=html('div',undefined,'map-region-filter');
   Object.entries(counts).sort((a,b)=>b[1]-a[1]).forEach(([region,count])=>{const b=html('button',region+' '+count,filter.region===region?'active':'');b.setAttribute('aria-pressed',String(filter.region===region));b.onclick=()=>{filter.region=filter.region===region?null:region;rerender()};bar.append(b)});
   target.append(bar);
   if(full){const picker=html('select');picker.setAttribute('aria-label','Vybrať incident');picker.append(html('option','Všetky incidenty'));picker.children[0].value='';

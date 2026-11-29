@@ -15,8 +15,8 @@ window.DrRouteMap=(()=>{
  const clickable=(node,fn,label)=>{node.setAttribute('tabindex','0');node.setAttribute('role','button');node.setAttribute('aria-label',label);node.append(svg('title',{},label));node.onclick=fn;node.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}};return node};
 
  function legend(root,compact){
-  const box=el('div','route-legend');
-  const line=(label,color,dash,width)=>{const wrap=el('span','route-legend-item'),icon=svg('svg',{viewBox:'0 0 46 10','aria-hidden':'true'});icon.append(svg('line',{x1:2,y1:5,x2:44,y2:5,stroke:color,'stroke-width':width||3,'stroke-dasharray':dash||''}));wrap.append(icon,el('span',label));return wrap};
+  const box=el('div',undefined,'route-legend');
+  const line=(label,color,dash,width)=>{const wrap=el('span',undefined,'route-legend-item'),icon=svg('svg',{viewBox:'0 0 46 10','aria-hidden':'true'});icon.append(svg('line',{x1:2,y1:5,x2:44,y2:5,stroke:color,'stroke-width':width||3,'stroke-dasharray':dash||''}));wrap.append(icon,el('span',label));return wrap};
   Object.entries(TYPE).forEach(([,item])=>box.append(line(item[0],'#737373',item[1],3)));
   box.append(line('normálny úsek','#737373','',4),line('dotknutý úsek','#e20074','',4));
   box.append(line('podozrivé, nepotvrdené','#8f004a','6 4',4),line('miesto príčiny','#8f004a','',5));
@@ -26,7 +26,7 @@ window.DrRouteMap=(()=>{
  }
 
  function summary(route){
-  const box=el('div','route-summary');
+  const box=el('div',undefined,'route-summary');
   if(!route.nodes.length){
    box.append(el('p',route.case==='churn_sms'
     ?'Pre odchody zákazníkov sa trasa spojenia nezobrazuje: dátový model nemá prenosovú topológiu ani súradnice. Analýza zostáva dostupná bez mapy.'
@@ -39,7 +39,7 @@ window.DrRouteMap=(()=>{
     '. Mesto: '+impact.place+'. Počty pochádzajú z dát incidentu; počet obyvateľov ani zákazníkov nedopočítavame.','route-impact');
   box.append(line);
   if(impact.dependent_nodes&&impact.dependent_nodes.length){
-   const list=el('ul','route-dependent');
+   const list=el('ul',undefined,'route-dependent');
    impact.dependent_nodes.slice(0,8).forEach(node=>list.append(el('li',node.name+' ('+KIND[node.kind]+'): '+node.affected+' z '+node.total+' dotknutých')));
    box.append(el('h4','Ďalšie prvky závislé od dotknutého uzla'),list);
   }
@@ -98,7 +98,7 @@ window.DrRouteMap=(()=>{
   if(!window.DrMap){holder.append(el('p','Mapové zobrazenie sa nepodarilo načítať.','analytics-empty'));return null}
   if(!route||!route.nodes||!route.nodes.length){holder.append(summary(route||{nodes:[]}));return null}
   const place={lon:route.center.lon,lat:route.center.lat,name:route.title,kind:'obec',population:30000,route:true};
-  const frame=el('div','route-map-frame'),map=window.DrMap.tileMap(frame,place);
+  const frame=el('div',undefined,'route-map-frame'),map=window.DrMap.tileMap(frame,place);
   map.addOverlay((overlay,at)=>draw(overlay,at,route,opts));
   holder.append(frame);
   if(opts.legend!==false)legend(holder,opts.compact);

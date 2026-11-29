@@ -23,7 +23,7 @@ window.DrRouteScreen=(()=>{
   if(previous)origin=previous;
   current=identifier;
   showScreen('route-screen');
-  $('route-content').replaceChildren(el('p','Načítavam ukážkovú trasu…','analytics-note'));
+  $('route-content').replaceChildren(el('p','Načítavam ukážkovú trasu…','analytics-note is-loading'));
   load(identifier).then(route=>{
    if(current!==identifier)return;
    draw(route);
@@ -83,10 +83,10 @@ window.DrRouteScreen=(()=>{
    root.append(button('Otvoriť Analýzu',()=>showScreen('analytics'),'primary'));
    return;
   }
-  const map=el('div','route-map');root.append(map);
+  const map=el('div',undefined,'route-map');root.append(map);
   window.DrRouteMap?.render(map,route,{onPick:pick});
 
-  const connections=el('details','analytics-details route-connections');
+  const connections=el('details',undefined,'analytics-details route-connections');
   connections.append(el('summary','Úseky trasy ('+route.segments.length+')'));
   route.segments.forEach(segment=>{
    const status={normal:'normálny',affected:'dotknutý',suspect:'podozrivé, nepotvrdené',cause:'miesto príčiny'}[segment.status]||segment.status;
@@ -94,14 +94,14 @@ window.DrRouteScreen=(()=>{
   });
   root.append(connections);
 
-  const impact=el('section','analytics-section');impact.append(el('h2','Dopad po trase'));
+  const impact=el('section',undefined,'analytics-section');impact.append(el('h2','Dopad po trase'));
   impact.append(window.DrRouteMap?.summary?window.DrRouteMap.summary(route):el('p','Dopad nie je dostupný.','analytics-empty'));
-  const area=el('section','analytics-section');area.append(el('h2','Zasiahnuté územie (ukážkový odhad)'));
+  const area=el('section',undefined,'analytics-section');area.append(el('h2','Zasiahnuté územie (ukážkový odhad)'));
   const groups=route.impact.groups||[];
   if(groups.length){
    const noun=route.case==='cell_gps'?'sektory a bunky':'ulice a linky';
    area.append(el('p','Najviac zasiahnuté '+noun+' podľa dát incidentu: '+groups.map(x=>x.name+' ('+x.count+')').join(', ')+'.','route-impact'));
-   const list=el('ul','route-dependent');
+   const list=el('ul',undefined,'route-dependent');
    groups.forEach(x=>list.append(el('li',x.name+': '+x.count+' dotknutých')));
    area.append(list);
   }else area.append(el('p','V dátach incidentu nie sú názvy ulíc ani sektorov, preto územie nevypisujeme.','analytics-note'));
@@ -112,21 +112,21 @@ window.DrRouteScreen=(()=>{
    :'Rozsah DSLAM obvodu a ulíc je ukážkový odhad, nie presná geografia. Počet obyvateľov ani zákazníkov z dát neodvodzujeme.','analytics-note'));
   root.append(impact,area);
 
-  const related=el('section','analytics-section');related.append(el('h2','Možné súvislosti'));
+  const related=el('section',undefined,'analytics-section');related.append(el('h2','Možné súvislosti'));
   related.append(el('p','Súvislosť je vždy len možná a nepotvrdená. Blízkosť v čase ani spoločný uzol na ukážkovej trase nemení skóre ani stav diagnózy.','analytics-note'));
   if(!(route.related||[]).length)related.append(el('p','Žiadna iná ukážková porucha nespĺňa dôvod na možnú súvislosť.','analytics-note'));
   (route.related||[]).forEach(item=>{
-   const card=el('div','route-related-card');
+   const card=el('div',undefined,'route-related-card');
    card.append(el('h3',item.title),el('p','Sila dôvodu: '+(item.strength==='strong'?'silnejší':'slabší')+' · '+item.note,'analytics-note'));
    item.reasons.forEach(reason=>card.append(el('p',reason)));
    if(item.hours_apart!==null&&item.hours_apart!==undefined)card.append(el('p','Začiatky od seba: '+item.hours_apart+' h. Blízkosť v čase sama o sebe nie je spoločná príčina.','analytics-note'));
-   const row=el('div','ticket-row');
+   const row=el('div',undefined,'ticket-row');
    row.append(button('Otvoriť trasu',()=>open(item.id)),button('Tickety a zhluky',()=>{showScreen('tickets-screen');window.DrTickets?.openList?.('tickets')},'secondary'));
    card.append(row);related.append(card);
   });
   root.append(related);
 
-  const links=el('div','ticket-row route-links');
+  const links=el('div',undefined,'ticket-row route-links');
   links.append(button('Otvoriť incident',()=>{state.id=route.situation;state.data=null;state.step=-1;choose(route.situation)},'primary'),
                button('Otvoriť Analýzu',()=>showScreen('analytics')));
   root.append(links);

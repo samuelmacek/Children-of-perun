@@ -18,8 +18,9 @@
 .route-related-card h3 { margin: 0 0 4px; font-size: 15px; }
 .route-links { margin-top: 16px; }
 .route-marker { cursor: pointer; }
-.overview-live-map { height: 380px; border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; }
-.overview-live-map .map-stage { height: 100%; }
+.overview-map-column.overview-map-column { display: flex; flex-direction: column; align-items: stretch; }
+.overview-live-map { width: 100%; }
+.overview-live-map .map-stage { height: 380px; min-height: 0; border: 1px solid #e5e5e5; }
 .incident-map-frame { height: 300px; }
 .map-region-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .map-region-filter button { font-size: 12px; padding: 4px 8px; }
@@ -31,7 +32,7 @@
 .route-segment-label { font-size: 10px; fill: #8f004a; paint-order: stroke; stroke: #ffffff; stroke-width: 3px; }
 @media (max-width: 700px) {
   .route-map, .route-map-frame { height: 330px; }
-  .overview-live-map { height: 300px; }
+  .overview-live-map .map-stage { height: 300px; }
   .incident-map-frame { height: 240px; }
   .route-legend { gap: 6px 12px; }
   .route-legend-item span { font-size: 11px; }

@@ -25,13 +25,13 @@ window.DrCityMap=(()=>{
   apply();holder.replaceChildren(tools,svg);
  }
  function render(target,city,items=[]){
-  const box=el('figure',undefined,'city-map'),holder=el('div','Načítavam mapu…','city-canvas');
+  const box=el('figure',undefined,'city-map'),holder=el('div','Načítavam mapu…','city-canvas is-loading');
   box.append(el('strong',city+(items.length>1?` · ${items.length} incidenty`:'')));
   items.forEach(i=>box.append(el('p',`${i.symptom} · od ${i.daily?.[0]?.date||'neuvedené'}`,'city-incident')));
   box.append(holder,el('figcaption','Presné miesto poruchy v dátach nie je. Mapa: © prispievatelia OpenStreetMap'));target.append(box);
-  if(!files[city]){holder.textContent='Pre toto mesto mapa nie je k dispozícii.';return}
+  if(!files[city]){holder.classList.remove('is-loading');holder.textContent='Pre toto mesto mapa nie je k dispozícii.';return}
   (cache[city]||=fetch(`/cities/${files[city]}.json`).then(r=>{if(!r.ok)throw Error(r.status);return r.json()}))
-   .then(d=>draw(holder,d)).catch(()=>{delete cache[city];holder.textContent='Mapu sa nepodarilo načítať.'});
+   .then(d=>{holder.classList.remove('is-loading');draw(holder,d)}).catch(()=>{holder.classList.remove('is-loading');delete cache[city];holder.textContent='Mapu sa nepodarilo načítať.'});
  }
  return {render};
 })();

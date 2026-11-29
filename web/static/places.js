@@ -148,12 +148,15 @@ function tileMap(holder,place){
  let frame=0;
  // One redraw per frame; the timer covers hidden panes, where animation frames do not run.
  const queue=()=>{if(frame)return;let done=false;const run=()=>{if(done)return;done=true;frame=0;draw()};frame=1;requestAnimationFrame(run);setTimeout(run,50)};
+ let pendingFit=null;
+ function applyFit(){const box=pendingFit;pendingFit=null;const [x1,y1]=toPixels(box[0],box[3],8),[x2,y2]=toPixels(box[2],box[1],8);view.z=8+Math.log2(Math.min(stage.clientWidth/(x2-x1),stage.clientHeight/(y2-y1)));view.lon=(box[0]+box[2])/2;view.lat=(box[1]+box[3])/2;Object.assign(home,view)}
  function draw(){
-  const w=stage.clientWidth,h=stage.clientHeight;if(!w)return;
+  const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
+  if(pendingFit)applyFit();
   const [cx,cy]=toPixels(view.lon,view.lat,view.z),left=cx-w/2,top=cy-h/2,level=Math.round(view.z),side=TILE*2**(view.z-level),count=2**level,wanted=new Set();
   for(let x=Math.floor(left/side);x<=Math.floor((left+w)/side);x++)for(let y=Math.floor(top/side);y<=Math.floor((top+h)/side);y++){
    if(x<0||y<0||x>=count||y>=count)continue;const key=level+'/'+x+'/'+y;wanted.add(key);let img=cache.get(key);
-   if(!img){img=node('img');img.alt='';img.draggable=false;img.dataset.tile=key;img.onload=()=>{loaded++;warning.hidden=true;img.dataset.ready='1';queue()};img.onerror=()=>{failed++;if(!loaded&&failed>2)warning.hidden=false;img.remove();cache.delete(key)};img.src='https://tile.openstreetmap.org/'+key+'.png';cache.set(key,img);tiles.append(img);
+   if(!img){img=node('img');img.alt='';img.draggable=false;img.dataset.tile=key;img.onload=()=>{loaded++;warning.hidden=true;img.dataset.ready='1';queue()};img.onerror=()=>{failed++;if(!loaded&&failed>2){warning.hidden=false;stage.classList.remove('tiles-loading')}img.remove();cache.delete(key)};img.src='https://tile.openstreetmap.org/'+key+'.png';cache.set(key,img);tiles.append(img);
     const line=node('img');line.alt='';line.draggable=false;line.onerror=()=>line.remove();line.src=borderUrl(level,x,y);img.edge=line;lines.append(line)}
   }
   const pending=[...wanted].some(key=>!cache.get(key)?.dataset.ready);
@@ -163,6 +166,7 @@ function tileMap(holder,place){
    for(const part of [img,img.edge]){part.style.transform=move;part.style.width=part.style.height=Math.ceil(size)+'px';part.style.zIndex=wanted.has(key)?'1':'0'}
    img.edge.style.display=wanted.has(key)?'':'none';
   });
+  stage.classList.toggle('tiles-loading',pending&&!loaded&&failed<=2);
   paintNetwork(canvas,net||{},view,w,h);
   overlay.replaceChildren();overlay.setAttribute('viewBox',`0 0 ${w} ${h}`);
   const at=(lon,lat)=>{const [x,y]=toPixels(lon,lat,view.z);return [x-left,y-top]};
@@ -233,7 +237,8 @@ function tileMap(holder,place){
   network(layers){net=layers;draw()},
   watchMasts(handler){onMast=handler},
   // Fit a lon/lat box to the current size of the map.
-  fit(box){const [x1,y1]=toPixels(box[0],box[3],8),[x2,y2]=toPixels(box[2],box[1],8);view.z=8+Math.log2(Math.min(stage.clientWidth/(x2-x1),stage.clientHeight/(y2-y1)));view.lon=(box[0]+box[2])/2;view.lat=(box[1]+box[3])/2;Object.assign(home,view);draw()},
+  // A map that is not laid out yet has no size; the box is applied on first draw.
+  fit(box){pendingFit=box;draw()},
   watch(view_,pick){onView=view_;onPick=pick;draw()},
   infrastructure(data){gear=data;draw()},
   focus(part){focus=part;if(part){view.lon=part.lon;view.lat=part.lat;view.z=Math.max(view.z,15)}else Object.assign(view,home);draw()},
@@ -289,7 +294,7 @@ function ticketEvidence(ticket,canWrite,assign){
  const nearby=el('div','ticket-nearby'),nearbyOutput=el('div','external-output');let infraLoaded=false;
  const showNearby=button('Zobraziť infraštruktúru v okolí',async()=>{
   if(infraLoaded){nearbyOutput.replaceChildren();infraLoaded=false;showNearby.textContent='Zobraziť infraštruktúru v okolí';return}
-  showNearby.disabled=true;nearbyOutput.replaceChildren(text('p','Načítavam mapové údaje…','ticket-note'));
+  showNearby.disabled=true;nearbyOutput.replaceChildren(text('p','Načítavam mapové údaje…','ticket-note is-loading'));
   try{const data=await getJson('/api/places/infrastructure?id='+identifier);const points=data.points||[],lines=data.lines||[];
    const summary=(label,kind)=>{const found=points.filter(p=>p.kind===kind),nearest=found[0];return text('p',label+': '+found.length+(nearest?' · najbližšie '+(nearest.distance_m/1000).toLocaleString('sk-SK',{maximumFractionDigits:1})+' km':''))};
    nearbyOutput.replaceChildren(text('h4','Infraštruktúra v okolí'),summary('Komunikačné stožiare a veže','mast'),summary('Trafostanice a transformátory','substation'),text('p','Úseky elektrických vedení: '+lines.length),text('p','Okruh '+data.radius_m/1000+' km od stredu priradeného miesta · mapové údaje získané '+when(data.fetched_at)+'.','ticket-note'),text('p','Zdroj: OpenStreetMap. Údaje môžu byť neúplné; blízkosť neznamená napojenie ani príčinu poruchy. Tieto údaje nevstupujú do diagnózy.','ticket-note'));infraLoaded=true;showNearby.textContent='Skryť infraštruktúru v okolí';
