@@ -49,7 +49,7 @@ function card(title,result){
 }
 function sourceCards(results,at){
  const cards=[];
- [['open_meteo',at?'Počasie pred poruchou':'Počasie (posledné hodiny)','Meteorologické údaje: Open-Meteo, CC BY 4.0. Modelové hodnoty, nie meranie na mieste.'],['shmu_alerts','Výstrahy SHMÚ','Výstrahy: SHMÚ OpenData, CC BY 4.0. Výstraha znamená riziko javu, nie dôkaz, že nastal.'],['astral','Slnko','Astronomické údaje: vypočítané pomocou Astral.']].forEach(([id,title,credit])=>{
+ [['open_meteo',at?'Počasie pred poruchou':'Počasie','Meteorologické údaje: Open-Meteo, CC BY 4.0. Modelové hodnoty, nie meranie na mieste.'],['shmu_alerts','Výstrahy SHMÚ','Výstrahy: SHMÚ OpenData, CC BY 4.0. Výstraha znamená riziko javu, nie dôkaz, že nastal.'],['astral','Slnko','Astronomické údaje: vypočítané pomocou Astral.']].forEach(([id,title,credit])=>{
   const result=results[id];if(!result)return;
   const box=card(title,result),values=el('dl','external-values');
   const shown=new Set();
