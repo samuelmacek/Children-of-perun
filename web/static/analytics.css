@@ -32,3 +32,10 @@
   .analytics-kpi { font-size: 21px; }
   #analytics th, #analytics td { padding: 6px; }
 }
+
+#analytics .headlines { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; margin:20px 0; }
+.analytics-answer { padding:16px; border:1px solid #e5e5e5; min-width:0; }
+.analytics-answer h2 { font-size:15px; margin-bottom:8px; }
+.analytics-answer p { line-height:1.45; }
+.analytics-disclosure { border-top:1px solid #e5e5e5; padding:10px 0; }
+@media(max-width:700px) { #analytics .headlines { grid-template-columns:1fr; gap:8px; } }

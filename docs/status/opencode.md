@@ -306,3 +306,103 @@ pred pridaním stopy; stopa ich nezvýšila.
 - Neoverené na skutočnom zariadení; overené API a falošný DOM štruktúrou.
 
 **BOD 5 HOTOVÝ**
+
+## ÚLOHA 1 – Tickety: výsledok → ticket → úloha a „Viac porúch v okolí“
+
+### Čo som overil
+- Dočasná databáza `$TMPDIR/opencode-tix/ticketing.db` a dočasný server na
+  `127.0.0.1:8799`; `data/ticketing.db` ani server používateľa na porte 8601
+  som nemenil.
+- Výsledok `#result/a7` → „Vytvoriť ticket a opravu“ vytvoril ticket a opravu
+  (`REPAIR`) a prepojil ich. Detail ticketu aj detail úlohy sa vykreslili bez
+  chýb v konzole. Oprava je zámerne `RELATED`; povinnou ju určuje supervízor,
+  preto ticket spočiatku ukazuje „Chýba povinná oprava“.
+- Rovnakú cestu som overil pre supervízora aj operátora. Pozorovateľ ju pred
+  opravou videl, ale dostal 403; po oprave vidí len vysvetlenie.
+- Karta „Viac porúch v okolí“ pre tri tickety z jedného miesta (`12058083`,
+  Staré Mesto) sa zobrazila s počtom 3. „Vytvoriť spoločnú úlohu“ vytvorila
+  jednu `DIAGNOSTIC` úlohu a prepojila všetky tri tickety ako `RELATED`.
+- Overil som aj zlyhané kroky: pri 500 po `POST /api/links` sa pri ďalšom
+  pokuse nevytvoril druhý ticket ani druhá úloha a po oprave sa otvoril
+  existujúci ticket.
+- Kontrola 1280×800 a 375×812: výsledok aj karta zhluku bez vodorovného
+  pretečenia a bez chýb v konzole.
+- Opakovaný beh testov: `662 passed, 9 skipped, 14 warnings`.
+
+### Čo som zmenil v `web/static/tickets.js`
+- `linkOnce` považuje 409 pri `POST /api/links` za už vykonané prepojenie.
+  Tým sa po strate odpovede (server prepojenie už vytvoril, ale prehliadač
+  dostal 500) druhý pokus nezasekne na „Údaje sa medzitým zmenili“ a neostane
+  na výsledku ani na formulári. Použité pri výsledku, novom tickete s opravou,
+  pridávaní práce a pripájaní existujúcej práce.
+- Retry stav výsledku (`resultRetry`) prežíva prekreslenie výsledku, takže
+  zmena roly po zlyhanom kroku nevytvorí duplicitný ticket/úlohu.
+- Pozorovateľ nedostane tlačidlo „Vytvoriť ticket a opravu“; vidí vysvetlenie
+  vrátane svojej roly. Pri zmene roly na obrazovke výsledku sa výsledok
+  prekreslí, takže sa tlačidlo správne objaví/zmizne.
+- Pridal som `tests/test_ticketing_ui.py`: falošný DOM + Node overuje rolu
+  pozorovateľa, retry po 409 a prežitie retry stavu pri prekreslení.
+
+### Nálezy mimo `tickets.js` (nezmenené)
+- Karta „Viac porúch v okolí“ ostáva po vytvorení spoločnej úlohy a dovoľuje
+  vytvoriť ďalšiu diagnostiku. Zistil som to na tickete #1, ktorý mal po
+  druhom kliknutí dve `DIAGNOSTIC` úlohy. Príčina je vo `web/clusters.py`
+  (zhluk nevie o existujúcich väzbách) a `web/static/clusters.js`; nie je to
+  chyba `tickets.js`.
+- Router nereaguje na `hashchange`: po načítaní stránky zmena
+  `location.hash` (napr. z `#tickets` na `#ticket/1`) obrazovku nezmení.
+  Priamy štart na danom hashi funguje. Príčina je v `web/static/router.js`.
+- Server (`drhouse/ticketing/service.py`) dovoľuje operátorovi cez API
+  zmeniť `REQUIRED_REPAIR` na `RELATED` aj odpojiť povinnú opravu. UI to
+  operátorovi skrýva, ale server to neodmietne; podľa `docs/navod_tickety.md`
+  to patrí supervízorovi.
+
+### Čo nie je overené
+- Skutočný Windows a iný prehliadač než Chromium; overené boli len
+  simulované Windows podmienky v Úlohe 2.
+- Súbeh viacerých používateľov na tej istej databáze a skutočné siete/DB.
+- Karta zhluku po vytvorení úlohy je známy nález, nie opravená vec.
+
+**ÚLOHA 1 HOTOVÁ**
+
+## ÚLOHA 2 – Čistá kópia podľa README
+
+### Čo som overil
+- Čistý klon commitu `59fbc65` (`git clone --no-hardlinks`) v dočasnom
+  priečinku, nové venv a `pip install -r requirements.txt`; inštalácia
+  prešla.
+- `python -m drhouse.cli hero_dsl --mode hidden --noise 0.5` → exit 0,
+  správny záver `rein_led`.
+- `python -m drhouse.eval.benchmark --seeds 4` → exit 0, vytvoril
+  `data/benchmark.csv`.
+- `python -m pytest -q tests` → **654 passed, 9 skipped**.
+- Streamlit `python -m streamlit run drhouse/app/streamlit_app.py`
+  (headless) → HTTP 200 na lokálnom porte.
+- CRLF simulácia Windows: klon s `core.autocrlf=true` mal CRLF v `.py`,
+  `.js` a `README.md`, dáta zostali LF podľa `.gitattributes`; CLI aj plný
+  pytest prešli (`654 passed, 9 skipped`).
+- Ne-UTF-8 locale: `PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 LC_ALL=C LANG=C`
+  (preferred encoding `US-ASCII`); CLI, benchmark aj plný pytest prešli
+  (`654 passed, 9 skipped`).
+- Cesta s medzerou a diakritikou (`…/opencode clean – škola`): CLI,
+  benchmark a vybrané testy prešli (`130 passed, 1 skipped`).
+
+### Nálezy
+- **README neúplne inštaluje závislosti.** Príkaz v README nainštaluje len
+  `numpy pandas pyyaml streamlit plotly pytest openai python-dotenv`, ale
+  `requirements.txt` obsahuje aj `scikit-learn`, `astral`, `defusedxml`
+  a `certifi`. S venv podľa README `pytest -q tests` skončí 10 chybami pri
+  zbieraní (`ModuleNotFoundError: astral/defusedxml/sklearn`). Správny postup
+  je `pip install -r requirements.txt`.
+- Streamlit sa spustí aj bez týchto balíkov (HTTP 200), ale úplná testovacia
+  sada bez nich neprejde. Neoveroval som všetky interakcie Streamlitu.
+- `requirements.txt` pinuje presné verzie; na Windows som ich wheels
+  neoveroval.
+- Niektoré čítania CSV nemajú explicitné `encoding="utf-8"`
+  (`drhouse/core/loaders.py`, `drhouse/app/views.py`, externé datasety).
+  Pri Windows cp1250 môže ísť o mojibake alebo chybu; demo z README a testy
+  tadiaľto neprechádzajú, preto to nechávam ako nález.
+- Skutočný Windows, PowerShell, `py -3.12` a Windows konzola neboli
+  overené; CRLF, `US-ASCII` locale a cesty s diakritikou sú len simulácia.
+
+**ÚLOHA 2 HOTOVÁ**

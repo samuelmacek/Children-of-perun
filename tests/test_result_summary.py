@@ -25,7 +25,7 @@ def test_result_puts_two_evidence_and_step_on_top():
 
     static = Path(__file__).resolve().parents[1] / 'web' / 'static'
     app = (static / 'app.js').read_text(encoding='utf-8')
-    assert "'Dva najsilnejšie dôkazy'" in app
+    assert "'Čo sme zistili'" in app
     assert '(r.support||[]).slice(0,2)' in app
     assert "'Odporúčaný krok'" in app
     for title in ("Prečo tento záver a celé znenie dôkazov",
@@ -64,8 +64,8 @@ renderResult();
 const root=elements.result;
 let summary=null;const find=n=>{if(n.className==='result-summary')summary=n;(n.children||[]).forEach(find)};find(root);
 if(!summary)throw Error('missing summary');
-let text='';const walk=n=>{text+=(n.textContent||'')+' ';(n.children||[]).forEach(walk)};walk(summary);
-if(!/Dva najsilnejšie dôkazy/.test(text))throw Error('missing top evidence');
+let text='';const walk=n=>{if(n.className==='opinion-path')return;text+=(n.textContent||'')+' ';(n.children||[]).forEach(walk)};walk(summary);
+if(!/Čo sme zistili/.test(text))throw Error('missing top evidence');
 if(!/Odporúčaný krok/.test(text))throw Error('missing step');
 const third=data.state.report.support[2];
 if(third&&text.includes(third.text))throw Error('third evidence leaked to summary');

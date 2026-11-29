@@ -427,7 +427,12 @@ def _investigate_cached(case, step, disabled, variant, seed, situation, lead=Non
         return [{'obs': o, 'text': sk.evidence(o, inv.measured.get(o)), 'table': obs_table(o)}
                 for o in obs_ids if o in inv.measured]
 
+    def leader_of(posterior):
+        top = max(posterior, key=posterior.get)
+        return {'id': top, 'name': sk.NAMES.get(top, eng.hyps[top]['name']), 'score': round(posterior[top] * 100)}
+
     history = [{'step': i + 1, 'scores': {h: round(v * 100) for h, v in r.posterior.items()},
+                'leader': leader_of(r.posterior),
                 'sources': [sk.SOURCES[s] for s in (r.sources if i == 0 else [r.added_source]) if s],
                 'findings': [sk.evidence(o, inv.measured.get(o)) for o in r.new_obs if o in inv.measured],
                 'finding_items': finding_items(r.new_obs),

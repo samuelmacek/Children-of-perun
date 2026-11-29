@@ -37,3 +37,33 @@
   .route-legend { gap: 6px 12px; }
   .route-legend-item span { font-size: 11px; }
 }
+
+/* Containers include the map legend and summary in normal document flow. */
+.route-map-container,.incident-map-container{height:auto;min-width:0}
+.incident-map-container .route-map-frame{height:300px}
+.incident-map-container .route-node-label:not(.big),.incident-map-container .route-segment-label{display:none}
+@media(max-width:700px){.incident-map-container .route-map-frame{height:240px}.incident-map-container .route-map-frame .map-stage{min-height:0}}
+
+.incident-map-container > .map-stage{height:300px;min-height:0}
+@media(max-width:700px){.incident-map-container > .map-stage{height:240px}}
+
+/* Keep each legend symbol and label together, including in the narrow case map. */
+.route-legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:12px 20px;align-items:start;margin:16px 0 12px}
+.route-legend-item{display:flex;align-items:center;gap:9px;min-width:0;font-size:13px;line-height:1.4}
+.route-legend-item svg{display:block;flex:0 0 36px;width:36px;height:12px}
+.route-legend-item span{min-width:0;overflow-wrap:anywhere}
+.route-sample-note{margin:12px 0 16px;line-height:1.5}
+.incident-map-container .route-legend{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+@media(max-width:420px){.route-legend,.incident-map-container .route-legend{grid-template-columns:1fr}}
+
+/* The map attribution and map legend must occupy space before the route legend. */
+.route-map-frame,.incident-map-container .route-map-frame{height:auto}
+.route-map-frame .map-stage{height:460px;min-height:0}
+.incident-map-container .route-map-frame .map-stage{height:300px}
+.route-map-frame .map-legend{margin:10px 0 0;line-height:1.5}
+@media(max-width:700px){.route-map-frame .map-stage{height:330px}.incident-map-container .route-map-frame .map-stage{height:240px}}
+.incident-map-container{position:relative}
+
+/* Secondary labels appear on pointer or keyboard focus; activating a node opens its detail. */
+.route-node:not(.route-node-primary) .route-node-label { visibility:hidden; }
+.route-node:not(.route-node-primary):hover .route-node-label, .route-node:not(.route-node-primary):focus-within .route-node-label { visibility:visible; }

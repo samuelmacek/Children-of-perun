@@ -13,6 +13,8 @@ source-gated incident payload.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from collections import Counter, defaultdict
 
 from web import places
@@ -46,6 +48,66 @@ MOBILE_CAUSE = {
     'interference': ('sector', 'externé rádiové rušenie'),
     'gps_timing': ('site', 'strata časovania GPS na stanovišti'),
 }
+
+
+ANCHOR_NOTE = ('Poloha: skutočný stožiar alebo veža z OpenStreetMap. Jeho úloha v tejto '
+               'trase, majiteľ aj prepojenia sú vymyslené (ukážkové).')
+SAMPLE_NOTE = 'Poloha aj prepojenie sú vymyslené (ukážkové).'
+
+
+def _anchors(city):
+    """Real mapped masts near a city, nearest first (saved OpenStreetMap snapshot)."""
+    path = Path(__file__).with_name('route_anchors.json')
+    if not path.is_file():
+        return []
+    return json.loads(path.read_text(encoding='utf-8'))['cities'].get(city, [])
+
+
+def _place_on_masts(nodes, city):
+    """Move network nodes onto real masts; roles and links stay illustrative.
+
+    Sectors follow their site, cards and streets keep their sample offset from
+    the DSLAM, so only the positions of mapped objects are presented as real.
+    """
+    from web.clusters import _haversine
+
+    for node in nodes:
+        node['position'], node['position_note'] = 'sample', SAMPLE_NOTE
+    free = list(_anchors(city))
+    if not free:
+        return
+    origin = {}
+
+    def take(node, min_km=0.0, from_node=None):
+        for index, mast in enumerate(free):
+            if from_node is None or _haversine(from_node['lat'], from_node['lon'],
+                                               mast['lat'], mast['lon']) >= min_km:
+                free.pop(index)
+                origin[node['id']] = (node['lat'], node['lon'])
+                node['lat'], node['lon'] = mast['lat'], mast['lon']
+                node['position'], node['position_note'] = 'osm', ANCHOR_NOTE
+                return
+
+    sites = [n for n in nodes if n['kind'] == 'site']
+    hub = next((n for n in nodes if n['kind'] == 'dslam'), sites[0] if sites else None)
+    if hub is None:
+        return
+    take(hub)
+    for node in sites:
+        if node is not hub:
+            take(node, 0.5, hub)
+    for kind, distance in (('aggregation', 2.0), ('core', 4.0)):
+        for node in nodes:
+            if node['kind'] == kind:
+                take(node, distance, hub)
+    old = origin.get(hub['id'])
+    for node in nodes:
+        if node['kind'] == 'sector':
+            node['lat'], node['lon'] = hub['lat'], hub['lon']
+            node['position_note'] = 'Sektor je pri svojom vysielači; jeho smer a dosah sú ukážkové.'
+        elif node['kind'] in ('card', 'street') and old:
+            node['lat'] = round(node['lat'] + hub['lat'] - old[0], 5)
+            node['lon'] = round(node['lon'] + hub['lon'] - old[1], 5)
 
 
 def city_point(city):
@@ -280,6 +342,7 @@ def route_view(state, identifier=None, related=None):
     cause = mapping.get(hypothesis) if (diagnosed or suspect) else None
     nodes, segments, areas, cause_node = (builder(state, diagnosed or suspect, cause)
                                           if builder else ([], [], [], None))
+    _place_on_masts(nodes, state['title'].split(' · ')[0])
     if cause_node is not None and not diagnosed:
         cause_node['status'] = 'suspect'
         cause_node['note'] = (cause_node.get('note') or '') + ' · ' + SUSPECT_LABEL

@@ -29,6 +29,8 @@ async function api(method,url,body,headers){
  if(!response.ok){const error=Error(ERRORS[response.status]||(data.error?.code==='DATABASE_ERROR'?'Databáza ticketov nie je dostupná.':OFFLINE));error.status=response.status;throw error}
  return data;
 }
+// A repeated link after a lost response means the first request already succeeded.
+const linkOnce=body=>api('POST','/api/links',body).catch(error=>{if(error.status!==409)throw error});
 
 // Small DOM helpers
 const el=(tag,cls,...children)=>{const e=node(tag,undefined,cls);e.append(...children.filter(Boolean));return e};
@@ -157,7 +159,7 @@ function newTicketForm(){
   act(send,async()=>{
    // "made" survives a failed step, so a retry does not create duplicates.
    made.ticket=made.ticket||await api('POST','/api/tickets',{title:title.value.trim(),description:withSeverity(description.value,severity.value)});
-   if(repair.value.trim()){made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:repair.value.trim()});await api('POST','/api/links',{ticket_id:made.ticket.id,task_id:made.task.id,role:required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})}
+   if(repair.value.trim()){made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:repair.value.trim()});await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id,role:required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})}
    creating=false;current={type:'ticket',id:made.ticket.id};open('ticket-detail');window.DrRoute?.set('ticket/'+made.ticket.id);
   },'Ticket je vytvorený.');
  };
@@ -309,12 +311,12 @@ function showTicket(id){return draw('ticket-detail',async()=>{
   kind.onchange=()=>{required.view.hidden=kind.value!=='REPAIR'};
   const create=el('form','ticket-form',field('Nová práca',title),el('div','ticket-row',field('Typ',kind),required.view),el('div','ticket-row',add));
   create.dataset.draft='new-work-'+t.id;
-  create.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){say('Napíšte, čo treba urobiť.');title.focus();return}act(add,async()=>{made.task=made.task||await api('POST','/api/tasks',{kind:kind.value,title:title.value.trim()});await api('POST','/api/links',{ticket_id:t.id,task_id:made.task.id,role:kind.value==='REPAIR'&&required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})},'Práca je pridaná.')};
+  create.onsubmit=e=>{e.preventDefault();if(!title.value.trim()){say('Napíšte, čo treba urobiť.');title.focus();return}act(add,async()=>{made.task=made.task||await api('POST','/api/tasks',{kind:kind.value,title:title.value.trim()});await linkOnce({ticket_id:t.id,task_id:made.task.id,role:kind.value==='REPAIR'&&required.box.checked&&boss()?'REQUIRED_REPAIR':'RELATED'})},'Práca je pridaná.')};
   const box=el('details','ticket-card ticket-add',text('summary','+ Pridať prácu'),create);
   box.open=!t.links.length;
   const free=tasks.filter(x=>!t.links.some(l=>l.task.id===x.id)&&x.status!=='CANCELLED');
   if(free.length){
-   const pick=select(free.map(x=>[x.id,KIND[x.kind]+': '+x.title+' (#'+x.id+')'])),attach=button('Pripojiť',()=>act(attach,()=>api('POST','/api/links',{ticket_id:t.id,task_id:Number(pick.value),role:'RELATED'}),'Existujúci task je pripojený. Ak má ticket uzavrieť, označte ho ako povinný.'));
+   const pick=select(free.map(x=>[x.id,KIND[x.kind]+': '+x.title+' (#'+x.id+')'])),attach=button('Pripojiť',()=>act(attach,()=>linkOnce({ticket_id:t.id,task_id:Number(pick.value),role:'RELATED'}),'Existujúci task je pripojený. Ak má ticket uzavrieť, označte ho ako povinný.'));
    box.append(el('div','ticket-form ticket-existing',field('Alebo pripojte existujúcu prácu',pick,'Jedna spoločná oprava môže vyriešiť viac ticketov.'),el('div','ticket-row',attach)));
   }
   work.append(box);
@@ -371,7 +373,7 @@ function showTask(id){return draw('task-detail',async()=>{
  t.links.forEach(l=>linked.append(rowCard(()=>openTicket(l.ticket.id),[text('span','#'+l.ticket.id+(l.role==='REQUIRED_REPAIR'?' · povinná oprava':' · súvisiaci'),'ticket-id'),text('strong',l.ticket.title)],[pill(TICKET[l.ticket.status],l.ticket.status==='CLOSED'?'ok':'neutral'),l.would_close_on_confirm?pill('Uzavrie sa po potvrdení','brand'):l.can_help_close?text('small','Čaká aj na ďalšiu opravu'):null])));
  const free=tickets.filter(x=>!TERMINAL.includes(x.status)&&!t.links.some(l=>l.ticket.id===x.id));
  if(writer()&&free.length){
-  const pick=select(free.map(x=>[x.id,'#'+x.id+' '+x.title])),attach=button('Pripojiť k ticketu',()=>act(attach,()=>api('POST','/api/links',{ticket_id:Number(pick.value),task_id:t.id,role:'RELATED'}),'Task je pripojený.'));
+  const pick=select(free.map(x=>[x.id,'#'+x.id+' '+x.title])),attach=button('Pripojiť k ticketu',()=>act(attach,()=>linkOnce({ticket_id:Number(pick.value),task_id:t.id,role:'RELATED'}),'Task je pripojený.'));
   linked.append(el('div','ticket-card ticket-form',field('Ďalší ticket',pick),el('div','ticket-row',attach)));
  }
  main.append(linked);
@@ -381,17 +383,25 @@ function showTask(id){return draw('task-detail',async()=>{
 })}
 
 // From a finished investigation: a ticket plus a linked repair task. The supervisor decides whether it is required.
+let resultRetry=null; // survives a re-render after a failed step, so a retry does not create duplicates
 function resultButton(root,data,report){
  if(!data.action)return;
  const message=node('p',undefined,'ticket-message error');message.setAttribute('role','alert');
- let made={};
+ if(!writer()){
+  root.append(el('div','ticket-row',note('Vytvoriť ticket a opravu môže operátor alebo supervízor. Vaša rola: '+ROLE_NAME[role]+'.')));
+  return;
+ }
+ const key=(location.hash||'')+'|'+data.title+'|'+data.action;
+ if(!resultRetry||resultRetry.key!==key)resultRetry={key,made:{}};
+ const made=resultRetry.made;
  const b=button('Vytvoriť ticket a opravu',async()=>{
+  if(!writer()){message.textContent=ERRORS[403];return}
   b.disabled=true;message.textContent='';
   try{
    made.ticket=made.ticket||await api('POST','/api/tickets',{title:data.title,description:report.verdict_name});
    made.task=made.task||await api('POST','/api/tasks',{kind:'REPAIR',title:data.action});
-   await api('POST','/api/links',{ticket_id:made.ticket.id,task_id:made.task.id});
-   const id=made.ticket.id;made={};openTicket(id);
+   await linkOnce({ticket_id:made.ticket.id,task_id:made.task.id});
+   const id=made.ticket.id;resultRetry=null;openTicket(id);
   }catch(e){message.textContent=e.message}
   b.disabled=false;
  });
@@ -399,7 +409,7 @@ function resultButton(root,data,report){
 }
 
 const roleSelect=$('ticket-role');roleSelect.value=role;
-roleSelect.onchange=()=>{role=roleSelect.value;try{localStorage.setItem('nodus-role',role)}catch(e){}confirming=null;creating=false;if(visible())refresh()};
+roleSelect.onchange=()=>{role=roleSelect.value;try{localStorage.setItem('nodus-role',role)}catch(e){}confirming=null;creating=false;if(!$('result-screen').hidden){window.renderResult?.();return}if(visible())refresh()};
 $('nav-tickets').onclick=()=>{tab='tickets';search='';creating=false;openList()};
 ['tickets','tasks'].forEach(name=>$('tab-'+name).onclick=()=>{tab=name;search='';creating=false;list()});
 $('ticket-back').onclick=()=>{tab='tickets';openList()};

@@ -61,6 +61,7 @@ window.DrRouteScreen=(()=>{
   root.append(el('p','Typ prvku: '+({core:'jadro',aggregation:'agregačný uzol',dslam:'ústredňa a DSLAM',card:'linková karta',site:'vysielač',sector:'sektor',street:'ulica',access:'prístupová sieť'}[node.kind]||node.kind)+' · stav: '+({normal:'normálny',affected:'dotknutý',suspect:'podozrivé, nepotvrdené',cause:'miesto príčiny'}[node.status]||node.status)));
   if(node.total)root.append(el('p','Dotknuté: '+node.affected+' z '+node.total+'.'));
   if(node.note)root.append(el('p',node.note,'analytics-note'));
+  if(node.position_note)root.append(el('p',node.position_note,'analytics-note'));
   const attr={card:'card',street:'street',site:'site',sector:'sector',dslam:'dslam'}[node.kind];
   const value=node.kind==='sector'?(node.id.split(':').slice(2).join(':')||node.name.replace(/^Sektor /,'')):node.name;
   const openRecords=(attr&&state.data?.symptom_table)
@@ -73,8 +74,7 @@ window.DrRouteScreen=(()=>{
   const root=$('route-content');root.replaceChildren();
   if(!route){root.append(el('p','Trasu sa nepodarilo načítať.','analytics-empty'));return}
   $('route-context').textContent=(route.title?route.title+' · ':'')+'ukážková trasa, nie skutočná sieť operátora';
-  const banner=el('p','Ukážková trasa, nie skutočná sieť operátora. Topológia, polohy, výseče pokrytia aj počty závislých prvkov sú ilustračné. Skutočné stožiare a elektrické vedenia z OpenStreetMap sú len podklad, nie trasa operátora.','route-banner');
-  root.append(el('h2',route.title),banner);
+  root.append(el('h2',route.title));
   const cause=route.cause;
   root.append(el('h2',cause?(route.cause_confirmed?'Miesto príčiny: '+cause.name:'Podozrivé miesto, nepotvrdené: '+cause.name):'Príčina nie je určená'));
   if(cause)root.append(el('p',cause.note||'','analytics-note'));
@@ -84,7 +84,7 @@ window.DrRouteScreen=(()=>{
    return;
   }
   const map=el('div',undefined,'route-map');root.append(map);
-  window.DrRouteMap?.render(map,route,{onPick:pick});
+  window.DrRouteMap?.render(map,route,{onPick:pick,summary:false});
 
   const connections=el('details',undefined,'analytics-details route-connections');
   connections.append(el('summary','Úseky trasy ('+route.segments.length+')'));

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ ! -r "$ROOT/../.env" ]; then
+  echo "Missing readable PERUN credentials at $ROOT/../.env" >&2
+  exit 1
+fi
+set -a
+. "$ROOT/../.env"
+set +a
+: "${PERUN_API_KEY:?PERUN_API_KEY is missing}"
+exec opencode "$@"

@@ -30,7 +30,7 @@ Scenarios (each with a `hidden` variant and an `obvious` control variant, plus n
 ## Running it
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install numpy pandas pyyaml streamlit plotly pytest openai python-dotenv
+.venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m streamlit run drhouse/app/streamlit_app.py      # UI
 .venv\Scripts\python -m drhouse.cli hero_dsl --mode hidden --noise 0.5   # CLI report
 .venv\Scripts\python -m drhouse.eval.benchmark --seeds 4 [--llm]         # benchmark -> data/benchmark.csv
