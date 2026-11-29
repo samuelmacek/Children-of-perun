@@ -18,7 +18,7 @@ a otvoriť http://127.0.0.1:8710.
 | F | celá obrazovka |
 | N | poznámky pre rečníka (čas a text) |
 
-Snímka 4 má video `assets/bratislava.mp4` (1920×1080, 64 s). Spustí sa samo, klik naň ho pozastaví.
+Snímka 4 má video `assets/bratislava40.mp4` (1920×1080, 40 s). Spustí sa samo, klik naň ho pozastaví.
 
 ## Obsah
 - `index.html`: hotová prezentácia, 9 snímok.
