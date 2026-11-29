@@ -1,145 +1,149 @@
-# Demo NEXUS: finálny scenár (29. 11. 2026)
+# Demo NEXUS: päť typov situácií
 
-Nahrádza `docs/scenar_dema.md`. Skúška naslepo je z UI odstránená a situácie „Odchod zákazníkov“ (Nitra, Košice, Poprad j5) UI zámerne neukazuje. Preto moment „systém povie neviem“ teraz ukazujeme **vypnutím zdroja v Bratislave**.
+Demo ukazuje päť typov situácií. Každú otvára jeden odkaz a výsledok je vždy rovnaký, lebo dáta sú syntetické a pevne nasemienkované (`web/api.py`, `SITUATIONS`). Ktokoľvek z tímu ho zopakuje podľa tohto návodu bez prípravy navyše.
 
-Všetky čísla nižšie sú overené na `main` a729a9b cez API aj v prehliadači. Sú zo syntetických dát nášho generátora.
-
-**Dĺžka:** jadro 3 minúty (body 1–4), s rozšíreniami 5 minút.
-
-**Tri veci, ktoré má porota odniesť:**
-1. Systém zvráti prvý dojem dôkazmi.
-2. Keď je zrejmá príčina správna, potvrdí ju.
-3. Keď mu chýba dôkaz, povie „neviem“.
+Overené na `main` 29. 11. 2026. Skúška naslepo je z UI odstránená a situácie „Odchod zákazníkov“ UI neukazuje, preto v deme nie sú.
 
 ---
 
-## Pred štartom (5 minút pred vystúpením)
+## Príprava (2 minúty, vždy rovnako)
 
-1. Spustiť server nanovo: `python web/server.py` → `http://127.0.0.1:8601`.
-2. Otvoriť **súkromné okno** prehliadača. Stav vyšetrení sa ukladá v prehliadači a čistý štart ukáže „Vyšetrené situácie 0“.
-3. Overiť internet, ak ukazujeme externé dôkazy. Ak nejde, použiť „Spustiť demo (offline)“ (pozri bod 6).
-4. V Bratislave skontrolovať, že všetky zdroje sú zapnuté: Podrobnosti → Zdroje, všade „Vypnúť“.
-5. Navigovať **tlačidlami v aplikácii**, nie písaním adresy. Ak sa obrazovka po kliknutí v menu nezmení, stlačiť F5.
+```powershell
+git pull
+```
+
+```powershell
+$env:PYTHONUTF8=1; .venv\Scripts\python.exe scripts\demo_check.py
+```
+
+Kontrola beží asi 5 sekúnd a musí skončiť vetou **„Demo je pripravené.“** Ak niektorý riadok hlási FAIL, kód sa zmenil a čísla v tomto návode už neplatia.
+
+```powershell
+.venv\Scripts\python.exe web\server.py
+```
+
+Potom otvoriť **nové súkromné okno** prehliadača. Stav vyšetrení a vypnuté zdroje sa ukladajú v prehliadači, súkromné okno začína vždy načisto.
+
+**Pravidlá počas dema:**
+- Každú situáciu otvárať **odkazom z tabuľky nižšie v novej karte**. Odkaz funguje len pri načítaní stránky, nie prepísaním adresy v otvorenej karte.
+- **Pokračovať** spustí automatický priebeh, ktorý pridáva jeden zdroj za druhým. **Pauza** ho zastaví pri kroku, o ktorom práve hovoríte, a ďalšie **Pokračovať** ho rozbehne znova.
+- Ak sa obrazovka nezmení, stlačiť F5.
+
+## Odkazy
+
+| typ | situácia | vyšetrovanie od začiatku | rovno výsledok |
+|---|---|---|---|
+| A. Skrytá príčina | Bratislava a7 | http://127.0.0.1:8601/#investigation/a7/0 | http://127.0.0.1:8601/#result/a7 |
+| B. Zrejmá príčina platí | Trnava b4 | http://127.0.0.1:8601/#investigation/b4/0 | http://127.0.0.1:8601/#result/b4 |
+| C. Chýba rozhodujúci dôkaz | Bratislava a7 + vypnutý zdroj | — | http://127.0.0.1:8601/#detail/sources-button/a7/4 |
+| D. Chýba zdroj, ostatné stačia | Prešov g6 | http://127.0.0.1:8601/#investigation/g6/0 | http://127.0.0.1:8601/#result/g6 |
+| E. Iná doména | Žilina c9 | http://127.0.0.1:8601/#investigation/c9/0 | http://127.0.0.1:8601/#result/c9 |
+
+Odkazy otvoriť v kartách dopredu v tomto poradí, počas dema sa len prepína medzi kartami.
 
 ---
 
-## 1. Prehľad siete (0:00–0:20)
+## A. Skrytá príčina: Bratislava a7 (1:30)
 
-Obrazovka: **Prehľad siete**. Šesť incidentov (3× internet, 3× mobil), mapa Slovenska a mriežka sťažností podľa dní.
+**Čo ukazuje:** zrejmé vysvetlenie je zlé a systém ho dôkazmi zvráti.
 
-> „Operátor ráno vidí sťažnosti a alarmy. Nevidí príčiny. A prvé vysvetlenie, ktoré ho napadne, býva zlé.“
-
-Klik: **Bratislava · Večerné výpadky internetu** → *Vyšetriť* → *Vyšetriť*. Vyšetrovanie beží samo, tlačidlom *Pauza* sa dá zastaviť.
-
----
-
-## 2. Bratislava a7: zvrátenie prvého dojmu (0:20–1:50)
+Otvoriť kartu A a kliknúť **Pokračovať**. Pri krokoch 1 a 3 dať **Pauza** a povedať vetu z tabuľky.
 
 | krok | pridaný zdroj | vedúca hypotéza | stav | čo povedať |
 |---|---|---|---|---|
-| 0 | Zákaznícke záznamy | Preťaženie prípojky **57 %** | UNDETERMINED | „Prvý dojem: večerná špička. Presne toto by povedal každý. Systém to ale ešte nevyhlási: nezozbierané zdroje by ho mohli prevrátiť.“ |
-| 1 | Správa siete | Voda v káblovej spojke **31 %** | UNDETERMINED | „Uplink prekročil 85 % v **0 z 33** okien. Preťaženie práve padlo.“ |
-| 2 | Diagnostika liniek DSL | Voda v káblovej spojke **42 %** | UNDETERMINED | „Na dotknutých linkách sú CRC chyby: fyzická vrstva, nie záťaž. Teraz podozrieva vodu v kábli.“ |
-| 3 | Slnko a počasie | **REIN z LED osvetlenia 83 %** | **DIAGNOSED** | „Začiatok chýb sa posúva so západom slnka z 18:30 na 16:30, korelácia r = 0,98. A nepršalo, takže voda padá.“ |
-| 4 | Kalendár mestských prác | REIN **89 %** | DIAGNOSED | „A na Kvetnej vymenili osvetlenie za LED 0,8 dňa pred prvou sťažnosťou.“ |
+| 0 | Zákaznícke záznamy | Preťaženie prípojky **57 %** | neurčené | „Prvý dojem: večerná špička. Systém to ešte nevyhlási, chýbajúce zdroje by to mohli prevrátiť.“ |
+| 1 | Správa siete | Voda v káblovej spojke **31 %** | neurčené | „Uplink prekročil 85 % v **0 z 33** okien. Preťaženie padlo.“ |
+| 2 | Diagnostika liniek DSL | Voda v káblovej spojke **42 %** | neurčené | „Na dotknutých linkách sú CRC chyby: fyzická vrstva, nie záťaž.“ |
+| 3 | Slnko a počasie | **REIN z LED osvetlenia 83 %** | **potvrdené** | „Chyby začínajú so západom slnka, korelácia r = 0,98. A nepršalo, takže voda padá.“ |
+| 4 | Kalendár mestských prác | REIN **89 %** | potvrdené | „Na Kvetnej vymenili osvetlenie za LED 0,8 dňa pred prvou sťažnosťou.“ |
 
-**Pri kroku 0 alebo 1 ukázať** pravý panel s ulicami (Kvetná 16 z 20 liniek) a odkaz **„Ako model vybral zdroj“**. Systém vyberá ďalší zdroj podľa toho, ktorý najviac rozlíši hypotézy. V kroku 0 je Správa siete 0,239, Diagnostika liniek 0,227 a Slnko 0,103.
+Na obrazovke výsledku ukázať:
+- pás **Ako sa menil názor** (dve značky *Zmena názoru*),
+- tabuľku **Diferenciálna diagnóza**, riadok Voda v káblovej spojke: „Po zdroji Slnko a počasie: 42 % → 5 %“.
 
-> „Systém nemá jednu odpoveď. Má poradie podozrivých a pri každom vie, čo ho vyvráti.“
+> „Ku každej zamietnutej príčine ukážeme konkrétny fakt, ktorý ju vyvrátil.“
 
----
+## B. Zrejmá príčina platí: Trnava b4 (0:30)
 
-## 3. Výsledok: prečo práve toto (1:50–2:30)
+**Čo ukazuje:** systém nie je skeptický za každú cenu.
 
-Obrazovka sa po poslednom kroku sama prepne na výsledok.
+Karta B, **Pokračovať** a nechať dobehnúť: preťaženie **73 % → 90 % → 95 % → 96 % → 96 %**, potvrdené.
 
-- **Príčina:** Elektrické impulzné rušenie z nového pouličného osvetlenia.
-- **Ako sa menil názor:** 57 % preťaženie → 31 % voda (*Zmena názoru*) → 42 % → 83 % REIN (*Zmena názoru*) → 89 %.
-- **Diferenciálna diagnóza:** tabuľka pre každú príčinu obsahuje stĺpce *Podporuje*, *Odporuje* a *Čo ju oslabilo*. Ukázať riadok **Voda v káblovej spojke**: „Po zdroji Slnko a počasie: 42 % → 5 %“.
-- **Odporúčaný krok:** zapnúť ochranu pred impulzným rušením na dotknutých linkách a oznámiť rušenie mestu.
+> „Rovnaký symptóm ako v Bratislave. Tu je zrejmá príčina správna, a systém ju potvrdí aj s dôkazmi.“
 
-> „Nehovoríme ‚verte nám‘. Ku každej zamietnutej príčine ukážeme konkrétny fakt, ktorý ju zabil.“
+## C. Chýba rozhodujúci dôkaz: systém povie „neviem“ (0:40)
 
----
+**Čo ukazuje:** bez dôkazu nič nepotvrdí a povie, čo mu chýba.
 
-## 4. Moment „neviem“ (2:30–3:10)
+Karta C otvorí zoznam zdrojov Bratislavy. Pri **Slnko a počasie** kliknúť **Vypnúť**, potom *← Späť na vyšetrovanie*:
+- nadpis „Príčina:“ sa zmení na **„Najlepšie podporená hypotéza podľa modelu“**,
+- REIN klesne z 89 % na **47 %**, stav je **neurčené**,
+- ružový box **Obmedzenia dostupných zdrojov a údajov** napíše, ktorý zdroj chýba.
 
-Klik: **Podrobnosti** → **Zdroje** → pri *Slnko a počasie* **Vypnúť** → *← Späť na vyšetrovanie*.
+> „Radšej povie, že nevie, než aby poslal technika na nesprávne miesto.“
 
-Čo sa stane:
-- Nadpis sa zmení z „Príčina:“ na **„Najlepšie podporená hypotéza podľa modelu“**.
-- REIN klesne na **47 %**, stav je **UNDETERMINED**.
-- Objaví sa ružový box **„Obmedzenia dostupných zdrojov a údajov“**: vypnutý zdroj Slnko a počasie, chýba pozorovanie, ktoré by vedúcu hypotézu odlíšilo od rivalov.
+**Potom zdroj vrátiť:** v karte C kliknúť **Zapnúť**. Ak demo pokračuje v novom súkromnom okne, netreba nič.
 
-> „Bez rozhodujúceho dôkazu systém nič nepotvrdí. Radšej povie, že nevie, a povie aj čo mu chýba. Nepošle technika na nesprávne miesto.“
+## D. Chýba zdroj, ostatné stačia: Prešov g6 (0:30)
 
-**Potom zdroj vrátiť:** Podrobnosti → Zdroje → *Zapnúť*. Výsledok sa vráti na 89 % DIAGNOSED.
+**Čo ukazuje:** chýbajúci zdroj nie je automaticky „neviem“. Keď ostatné dôkazy stačia, systém potvrdí a otvorene povie, bez čoho.
 
----
+Karta D, rovno výsledok: REIN **82 %**, potvrdené. Box **„Potvrdené bez týchto zdrojov a údajov“**: vypnutý Kalendár mestských prác.
 
-## 5. Trnava b4: kontrola, zrejmá príčina platí (3:10–3:40)
+Porovnanie s C:
+- V Bratislave chýbalo slnko a záver padol.
+- V Prešove chýba kalendár a záver stojí.
 
-Klik: späť na **Prehľad siete** → **Trnava · Večerné výpadky internetu** → *Vyšetriť*.
+> „Systém rozlišuje, ktorý dôkaz je rozhodujúci a ktorý len dopĺňa.“
 
-- Preťaženie **73 %** → po Správe siete **90 %** → 95 % → 96 % → 96 %, **DIAGNOSED**.
-- Riziko ukotvenia na prvom dojme je tu nízke, kým v Bratislave bolo vysoké.
+## E. Iná doména: mobilná sieť Žilina c9 (0:30)
 
-> „Systém nie je skeptický za každú cenu. Keď je zrejmá príčina správna, potvrdí ju a ukáže prečo.“
+**Čo ukazuje:** ten istý engine funguje na inom type poruchy bez nového kódu.
 
----
+Karta E, **Pokračovať** a nechať dobehnúť:
+- aktualizácia programu **24 %** → strata časovania GPS **32 %** → 41 % → 44 % → po stavebných povoleniach **58 %**, potvrdené,
+- príčina: stavebný žeriav tieni GPS anténu.
 
-## 6. Rozšírenie: reálny kontext (podľa času, 30 s)
+> „Nový typ poruchy je nový popis v znalostnej báze, nie nový kód.“
 
-Na výsledku Bratislavy: sekcia **Externé dôkazy** → *Získať externé dôkazy* (trvá 5 až 15 s).
+**Ak je čas:**
+- Banská Bystrica d2 je mobilná kontrola (preťaženie ranou špičkou 62 % → 89 %).
+- Trenčín h1 je ten istý mobilný prípad s viac šumom (56 %).
 
-- Počasie (Open-Meteo): 0 mm zrážok, najsilnejší náraz vetra 20,2 km/h.
-- Slnko (Astral): západ 18:04.
-- Výstrahy SHMÚ: „Mimo pokrytia“, lebo archív na október už nesiaha. To je správne: chýbajúci údaj nie je dôkaz.
-- Záver: „Externé dáta potvrdili doterajší záver, pravdepodobnosti sa nezmenili.“
-
-**Bez internetu:** vybrať „Demo A: porucha po západe slnka“ → *Spustiť demo (offline)*.
-
-> „Engine vie zobrať aj verejné dáta o počasí a slnku. Keď ich nevie získať, povie ‚nedostupné‘, nie ‚nič sa nestalo‘.“
-
-## 7. Rozšírenie: mobilná sieť Žilina c9 (podľa času, 30 s)
-
-- Aktualizácia programu **24 %** → strata časovania GPS **32 %** → 41 % → 44 % → po stavebných povoleniach **58 %**, DIAGNOSED.
-- Príčina: stavebný žeriav tieni GPS anténu.
-
-> „Ten istý engine, iná doména. Nový typ poruchy je nový YAML, nie nový kód.“
-
-## 8. Rozšírenie: od diagnózy k oprave (neoverené, preklikať pred demom)
-
-Na výsledku: *Vytvoriť ticket a opravu* → **Tickety**. Oprava sa pripojí ako povinná a po potvrdení opravy sa ticket zavrie sám. **Tento tok som dnes neprešiel**, pred demom ho raz preklikať (rola Supervízor).
+Obe kontroluje aj `demo_check.py`.
 
 ---
 
-## Čísla na slajd (smú sa povedať)
+## Prehľad pre porotu (na slajd)
+
+| typ situácie | príklad | výsledok |
+|---|---|---|
+| skrytá príčina | Bratislava | prvý dojem 57 % vyvrátený, REIN 89 % |
+| zrejmá príčina platí | Trnava | preťaženie potvrdené 96 % |
+| chýba rozhodujúci dôkaz | Bratislava bez slnka | „neviem“, 47 %, povie čo chýba |
+| chýba vedľajší zdroj | Prešov | potvrdené 82 %, povie bez čoho |
+| iná doména | Žilina (mobil) | žeriav a GPS 58 % |
+
+## Čísla, ktoré sa smú povedať
 
 | čo | výsledok | poznámka |
 |---|---|---|
-| Párový test: pasca vs kontrola (60 párov, odložené seedy) | engine **100 % / 100 %** | PERUN LLM 65 / 55 %, prvý dojem 50 % |
-| Riziko ukotvenia | vysoké v **100 %** pascí, v **0 %** kontrol | |
-| Odolnosť (100 prípadov na riadok) | **0 nesprávnych potvrdení**, ani pri 80 % chýbajúcich dát | pri 80 % chýbajúcich dát 50 správne, 50 „nepotvrdené“ |
-| RCAEval RE2-TT (mikroslužby, nie telekom) | engine 80 %, štatistický základ **85,6 %**, prvý dojem 45,6 % | **základ sme neprekonali**, uvádzať len s porovnaním |
+| Párový test pasca vs kontrola (60 párov) | engine **100 % / 100 %** | PERUN LLM 65 / 55 %, prvý dojem 50 % |
+| Odolnosť (100 prípadov na riadok) | **0 nesprávnych potvrdení**, ani pri 80 % chýbajúcich dát | vtedy 50 % ostane „nepotvrdené“ |
+| RCAEval RE2-TT (mikroslužby, nie telekom) | engine 80 %, štatistický základ **85,6 %** | základ sme neprekonali |
 
-Všetko okrem RCAEval je na dátach nášho generátora. Ukazuje to, že engine sa nedá oklamať a vie povedať „neviem“, **nie presnosť v reálnej sieti**.
+Všetko okrem RCAEval pochádza z nášho generátora. Ukazuje to, že systém sa nedá ľahko oklamať a vie povedať „neviem“. **Neukazuje to presnosť v reálnej sieti.**
 
-## Čo nepovedať
-
-- Nie „100 % presnosť“ bez dovetku „na našich simulovaných dátach“.
-- Nie „prekonali sme baseline“ na reálnych dátach.
-- Neuvádzať presnosť na optických dátach, TelecomTS ani Huawei (`docs/external_results.md`).
-- Nespomínať skúšku naslepo ani situácie „Odchod zákazníkov“, v UI nie sú.
-
-**Ak sa porota opýta na reálne dáta:**
-> „Na reálnych dátach sme neprekonali jednoduchý štatistický základ a máme to na stránke O overení. Naša sila je, že systém nepotvrdí zlú príčinu a povie, čo mu chýba.“
+Nehovoriť:
+- „100 % presnosť“ bez dovetku „na simulovaných dátach“,
+- „prekonali sme baseline“,
+- nič o skúške naslepo ani o situáciách „Odchod zákazníkov“.
 
 ## Ak sa niečo pokazí
 
 | problém | riešenie |
 |---|---|
-| Obrazovka sa po kliknutí v menu nezmenila | F5 |
-| Externé dôkazy hlásia chybu | *Spustiť demo (offline)* |
-| Bratislava nekončí na 89 % | v Zdrojoch je niektorý zdroj vypnutý → *Zapnúť* |
-| Prehľad ukazuje staré „Vyšetrené situácie“ | nové súkromné okno |
+| `demo_check.py` hlási FAIL | povedať tímu, kto čo menil; čísla v návode neplatia |
+| obrazovka sa nezmenila | F5 |
+| Bratislava nekončí na 89 % | v karte C je vypnutý zdroj → *Zapnúť*, alebo nové súkromné okno |
+| odkaz otvoril prehľad namiesto situácie | otvoriť odkaz v **novej** karte, nie prepísaním adresy |
