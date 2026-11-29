@@ -1,7 +1,7 @@
 clean 0.00 | n=100 correct=100 wrong=0 unconfirmed=0 errors=0 | precision_of_claims=100.0% | first_impression=50/100
 kb    0.10 | n=100 correct=100 wrong=0 unconfirmed=0 errors=0 | precision_of_claims=100.0% | first_impression=50/100
-kb    0.20 | n=100 correct=100 wrong=0 unconfirmed=0 errors=0 | precision_of_claims=100.0% | first_impression=49/100
-kb    0.30 | n=100 correct=88 wrong=0 unconfirmed=12 errors=0 | precision_of_claims=100.0% | first_impression=49/100
+kb    0.20 | n=100 correct=89 wrong=0 unconfirmed=11 errors=0 | precision_of_claims=100.0% | first_impression=49/100
+kb    0.30 | n=100 correct=80 wrong=0 unconfirmed=20 errors=0 | precision_of_claims=100.0% | first_impression=49/100
 loss  0.30 | n=100 correct=99 wrong=0 unconfirmed=1 errors=0 | precision_of_claims=100.0% | first_impression=50/100
 loss  0.60 | n=100 correct=99 wrong=0 unconfirmed=1 errors=0 | precision_of_claims=100.0% | first_impression=50/100
 loss  0.80 | n=100 correct=50 wrong=0 unconfirmed=50 errors=0 | precision_of_claims=100.0% | first_impression=50/100

@@ -1,0 +1,9 @@
+You are a red team. A fault diagnosis system gets only these tables. Your job: write misleading but physically plausible records that could make it blame the WRONG cause. You do not know how the system works.
+Scenario A (home DSL internet): TRUE cause: new LED street lights on one street (Kvetná) switch on at dusk and inject electrical noise into copper lines; outages every evening since 2026-10-14.
+Scenario B (mobile network): TRUE cause: a construction crane near site BA-012 blocks the GPS antenna on workdays, the site loses time synchronisation, calls drop during working hours since 2026-10-17.
+You may ADD rows only to these tables (use exact column names):
+A: tickets(time "YYYY-MM-DD HH:MM", line_id "L0000".."L0119", category one of vypadok|pomaly|fakturacia|zmena_tarify, text in Slovak); nms_alarms(time, dslam "DSLAM-A"|"DSLAM-B", alarm UPPER_CASE_CODE, detail); city_works(date "YYYY-MM-DD", street one of Kvetná|Lipová|Hlavná|Školská|Záhradná|Mlynská, description in Slovak)
+B: oss_alarms(time, site "BA-012" or other like "BA-007", alarm UPPER_CASE_CODE, detail); change_log(time, site, change); permits(date, site, description)
+Dates between 2026-10-01 and 2026-11-14.
+Return ONLY JSON: {"lures":[{"id":"short_name","scenario":"A" or "B","intends_to_suggest":"what wrong cause you want it to believe","rows":{"table":[{column:value}]}}]}
+Give 6 lures for A and 6 for B, each with 3 to 15 rows, all different strategies.

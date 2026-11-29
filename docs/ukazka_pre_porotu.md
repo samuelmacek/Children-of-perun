@@ -1,6 +1,6 @@
 # Skúška naslepo pre porotu
 
-**Kde:** Prehľad siete → *Skúška naslepo: simulovať poruchu* (adresa `#simulate`). Funguje bez internetu.
+**Kde:** ľavé menu → *Skúška naslepo* (adresa `#simulate`). Funguje bez internetu.
 
 ## Postup (asi 2 minúty)
 

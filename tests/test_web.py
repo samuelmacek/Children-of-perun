@@ -227,7 +227,7 @@ if(elements.totals.children.length!==4 || elements['overview-chart'].children.le
 if(elements.totals.children[1].children[0].textContent!=='0') throw Error('Incorrect initial investigation count');
 if(elements.totals.children[2].children[0].textContent!=='9') throw Error('Incorrect location count');
 DrOverview.render(input.items,{[input.items[0].id]:'proven',[input.items[1].id]:'unproven'}, {type:'all'}, {},()=>{});
-if(elements.totals.children[1].children[0].textContent!=='2' || !elements.totals.children[1].children[2].textContent.includes('1 potvrdených · 1 nepotvrdených')) throw Error('Incorrect investigation results');
+if(elements.totals.children[1].children[0].textContent!=='2' || !elements.totals.children[1].children[2].textContent.includes('1 potvrdená · 1 nepotvrdená')) throw Error('Incorrect investigation results');
 
 for (const [key,expected] of Object.entries({line:['linka','linky','liniek'],cell:['bunka','bunky','buniek'],customer:['zákazník','zákazníci','zákazníkov'],complaint:['sťažnosť','sťažnosti','sťažností'],measurement:['hodina-meranie','hodiny-merania','hodín-meraní'],departure:['odchod','odchody','odchodov']})) for (const [n,i] of [[0,2],[1,0],[2,1],[3,1],[4,1],[5,2],[21,2]]) if(DrOverview.unit(n,key)!==expected[i]) throw Error('Wrong plural '+key);
 DrCharts.render(new Element('div'),new Element('div'),input.data);
@@ -285,6 +285,28 @@ DrData.compare(root,[{city:'Nitra',symptom:'Problém',records:2,affected:1}]);if
     result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
     assert result.returncode == 0, result.stderr
 
+
+
+def test_data_pipeline_tabs_and_partial_counts():
+    import subprocess
+    from web.data import explore
+    payload = json.dumps(explore('a7', 0, table='inventory'))
+    script = r"""
+const fs=require('fs'),vm=require('vm');
+class E {constructor(t){this.tagName=t;this.children=[];this.attributes={};this.hidden=false} append(...v){this.children.push(...v)} replaceChildren(...v){this.children=[...v]} setAttribute(k,v){this.attributes[k]=v} focus(){this.focused=true}}
+global.window=global;global.document={createElement:t=>new E(t),createElementNS:(n,t)=>new E(t)};
+vm.runInThisContext(fs.readFileSync('web/static/data.js','utf8'));
+const data=JSON.parse(fs.readFileSync(0,'utf8'));data.pipeline.tables[0].duplicates=null;
+const root=new E('div'),m=DrData.create(root,()=>new URLSearchParams(),()=>{});m.state.data=data;m.state.table='inventory';m.render();
+const section=root.children[0], tabs=section.children.find(x=>x.attributes.role==='tablist'),panels=section.children.filter(x=>x.attributes.role==='tabpanel');
+if(tabs.children.length!==4||panels.filter(x=>!x.hidden).length!==1||panels[0].hidden)throw Error('Incorrect initial tabs');
+let prevented=false;tabs.children[0].onkeydown({key:'ArrowRight',preventDefault(){prevented=true}});
+if(!prevented||!panels[0].hidden||panels[1].hidden||tabs.children[1].attributes['aria-selected']!=='true'||!tabs.children[1].focused)throw Error('Keyboard navigation failed');
+m.render();const again=root.children[0].children.filter(x=>x.attributes.role==='tabpanel');if(again[1].hidden||again.filter(x=>!x.hidden).length!==1)throw Error('Selection lost on render');
+const kpis=section.children.find(x=>x.className==='kpi-grid pipeline-kpis');if(!kpis.children[2].children.some(x=>x.textContent==='Len sprístupnené zdroje'))throw Error('Missing partial count caveat');
+"""
+    result = subprocess.run(['node', '-e', script], input=payload, text=True, capture_output=True, encoding='utf-8')
+    assert result.returncode == 0, result.stderr
 
 def test_static_colours_use_brand_neutrals_and_labelled_status_only():
     import re

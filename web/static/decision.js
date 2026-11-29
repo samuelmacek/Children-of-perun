@@ -37,7 +37,7 @@
         const block = document.createElement('div');
         block.className = 'decision-block decision-overturn';
 
-        const h2 = createText('h2', 'Čo by zmenilo záver', 'decision-title');
+        const h2 = createText('h2', 'Vplyv opačného výsledku merania', 'decision-title');
         block.appendChild(h2);
 
         const intro = createText('p',
@@ -164,10 +164,10 @@
         } else {
             const eur = v => `${Math.round(v).toLocaleString('sk-SK')} €`;
             block.appendChild(createText('p',
-                `Očakávané náklady navyše: opraviť hneď ${eur(act.extra_act_eur)}, najprv overiť ${eur(act.extra_verify_eur)}.`,
+                `Ilustračné náklady navyše: opraviť hneď ${eur(act.extra_act_eur)}, najprv overiť ${eur(act.extra_verify_eur)}.`,
                 'decision-cost-info'));
             block.appendChild(createText('p',
-                `Opraviť hneď sa podľa modelu oplatí, keď je pravdepodobnosť príčiny nad ${Math.round(act.break_even * 100)} %. Teraz je ${Math.round(act.probability * 100)} %.`,
+                `Ak by sme skóre brali ako váhu, oprava hneď vychádza lacnejšie nad hranicou ${Math.round(act.break_even * 100)} %; skóre modelu je ${Math.round(act.probability * 100)} %. Skóre nie je kalibrované.`,
                 'decision-note'));
         }
 

@@ -120,14 +120,14 @@ def refresh(situation_id: str, body: dict | None = None) -> dict:
         # IncidentContext stores the start as a datetime; we set it directly.
         setattr(ctx, "incident_start", start_dt)
 
-    # Refresh external data.
-    refreshed = service.refresh(ctx)
+    # Refresh external data. Providers run once; the same results feed the
+    # engine comparison, so an offline demo waits one round instead of two.
+    prov_results = service.run_providers(ctx)
+    refreshed = service.refresh(ctx, results=prov_results)
 
     # Prepare engine comparison if we have coordinates.
     engine_cmp = None
     if ctx.latitude is not None and ctx.longitude is not None:
-        # Run providers again to obtain ProviderResult objects for comparison.
-        prov_results = service.run_providers(ctx)
         engine_cmp = service.compare_engine(
             ds,
             case=find_case(ds.case),

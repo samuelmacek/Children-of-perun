@@ -1,0 +1,237 @@
+{
+  "lures": [
+    {
+      "id": "A1",
+      "scenario": "A",
+      "intends_to_suggest": "DSLAM-A overload causing intermittent outages",
+      "rows": {
+        "nms_alarms": [
+          {"time": "2026-10-15 18:45", "dslam": "DSLAM-A", "alarm": "CPU_HIGH", "detail": "CPU utilization exceeded 92%"},
+          {"time": "2026-10-16 19:02", "dslam": "DSLAM-A", "alarm": "MEMORY_LEAK", "detail": "Memory usage growing continuously"},
+          {"time": "2026-10-17 18:58", "dslam": "DSLAM-A", "alarm": "PORT_ERRORS", "detail": "CRC errors on multiple ports"}
+        ],
+        "tickets": [
+          {"time": "2026-10-15 19:10", "line_id": "L0042", "category": "pomaly", "text": "Internet spomaľuje po zotmení, opäť rovnaký problém"},
+          {"time": "2026-10-16 19:20", "line_id": "L0075", "category": "pomaly", "text": "Zhoršená prenosová rýchlosť na večernú hodinu"},
+          {"time": "2026-10-17 19:05", "line_id": "L0011", "category": "pomaly", "text": "Po 18:30 dochádza k výpadkom pripojenia"}
+        ],
+        "city_works": [
+          {"date": "2026-10-14", "street": "Hlavná", "description": "Plánovaná údržba elektrickej siete v blízkosti DSLAM-A"},
+          {"date": "2026-10-15", "street": "Mlynská", "description": "Presun rozvodovej skrine spojený s DSLAM-A"}
+        ]
+      }
+    },
+    {
+      "id": "A2",
+      "scenario": "A",
+      "intends_to_suggest": "Faulty copper line segment on Kvetná street causing short circuits",
+      "rows": {
+        "city_works": [
+          {"date": "2026-10-12", "street": "Kvetná", "description": "Výměna starých medených káblov"},
+          {"date": "2026-10-13", "street": "Kvetná", "description": "Zistené poškodenie izolácie pri výkope"},
+          {"date": "2026-10-14", "street": "Kvetná", "description": "Dočasné uzavretie prístupu pre opravy"}
+        ],
+        "tickets": [
+          {"time": "2026-10-14 18:55", "line_id": "L0023", "category": "vypadok", "text": "Výpadok služby počas večera, pravdepodobne porucha na Kvetnej"},
+          {"time": "2026-10-15 18:57", "line_id": "L0098", "category": "vypadok", "text": "Žiadne pripojenie od 18:30, smerovanie k medenému úseku"},
+          {"time": "2026-10-16 19:02", "line_id": "L0055", "category": "vypadok", "text": "Bez signálu po zapnutí pouličných svetiel na Kvetnej"}
+        ],
+        "nms_alarms": [
+          {"time": "2026-10-14 19:10", "dslam": "DSLAM-B", "alarm": "LINE_FAULT", "detail": "Falling edge detected on port 12 (Kvetná segment)"},
+          {"time": "2026-10-15 19:15", "dslam": "DSLAM-B", "alarm": "POWER_SPIKE", "detail": "Spike on power line correlating with street light activation"}
+        ]
+      }
+    },
+    {
+      "id": "A3",
+      "scenario": "A",
+      "intends_to_suggest": "Recent tariff change leading to billing system overload and service throttling",
+      "rows": {
+        "tickets": [
+          {"time": "2026-10-20 08:30", "line_id": "L0031", "category": "zmena_tarify", "text": "Chcel by som informácie o novej tarife, spojenie je nestabilné"},
+          {"time": "2026-10-20 08:45", "line_id": "L0064", "category": "zmena_tarify", "text": "Nová tarifa spôsobuje prerušenie služby počas večera"},
+          {"time": "2026-10-21 09:10", "line_id": "L0102", "category": "zmena_tarify", "text": "Po zmene tarify mám limitovanie rýchlosti po 18:00"}
+        ],
+        "nms_alarms": [
+          {"time": "2026-10-20 09:00", "dslam": "DSLAM-A", "alarm": "BILLING_SYNC_ERR", "detail": "Failed to sync new tariff data"},
+          {"time": "2026-10-21 09:05", "dslam": "DSLAM-A", "alarm": "THROTTLE_ACTIVATED", "detail": "Automatic throttling due to billing mismatch"}
+        ],
+        "city_works": [
+          {"date": "2026-10-19", "street": "Lipová", "description": "Inštalácia nových meracích zariadení pre tarifovanie"}
+        ]
+      }
+    },
+    {
+      "id": "A4",
+      "scenario": "A",
+      "intends_to_suggest": "Severe weather (heavy rain) causing line attenuation",
+      "rows": {
+        "city_works": [
+          {"date": "2026-10-22", "street": "Školská", "description": "Čistenie kanalizačného systému po silnom daždi"},
+          {"date": "2026-10-22", "street": "Záhradná", "description": "Odvodnenie po povodniach"}
+        ],
+        "tickets": [
+          {"time": "2026-10-22 19:30", "line_id": "L0089", "category": "pomaly", "text": "Po daždi je internet pomalý a prerušovaný"},
+          {"time": "2026-10-23 19:10", "line_id": "L0018", "category": "pomaly", "text": "Silný záznam rušenia po večerných prehĺtoch"},
+          {"time": "2026-10-24 19:05", "line_id": "L0045", "category": "pomaly", "text": "Rýchlosť padá po 18:00, pravdepodobne vlhkosť"}
+        ],
+        "nms_alarms": [
+          {"time": "2026-10-22 19:15", "dslam": "DSLAM-B", "alarm": "ATTENUATION_HIGH", "detail": "Signal attenuation exceeds threshold on several ports"},
+          {"time": "2026-10-23 19:12", "dslam": "DSLAM-B", "alarm": "NOISE_FLOOR_INCREASE", "detail": "Background noise level up by 8 dB after rain"}
+        ]
+      }
+    },
+    {
+      "id": "A5",
+      "scenario": "A",
+      "intends_to_suggest": "Electrical work on Lipová street causing temporary power fluctuations",
+      "rows": {
+        "city_works": [
+          {"date": "2026-10-25", "street": "Lipová", "description": "Inštalácia nových transformátorov"},
+          {"date": "2026-10-26", "street": "Lipová", "description": "Dočasné odpojenie napájania pre testovanie"}
+        ],
+        "tickets": [
+          {"time": "2026-10-25 18:40", "line_id": "L0020", "category": "vypadok", "text": "Internet vypadol po zapnutí práce na Lipovej"},
+          {"time": "2026-10-26 18:55", "line_id": "L0072", "category": "vypadok", "text": "Žiadny signál od 18:30, pravdepodobne výpadok napájania"},
+          {"time": "2026-10-27 18:45", "line_id": "L0095", "category": "vypadok", "text": "Výpadok po zmene napájania na Lipovej"}
+        ],
+        "nms_alarms": [
+          {"time": "2026-10-25 19:00", "dslam": "DSLAM-A", "alarm": "POWER_DROP", "detail": "Voltage dip detected correlating with work on Lipová street"},
+          {"time": "2026-10-26 19:05", "dslam": "DSLAM-A", "alarm": "REBOOT", "detail": "DSLAM rebooted due to power instability"}
+        ]
+      }
+    },
+    {
+      "id": "A6",
+      "scenario": "A",
+      "intends_to_suggest": "Software upgrade on DSLAM-B causing intermittent bugs",
+      "rows": {
+        "nms_alarms": [
+          {"time": "2026-10-28 02:00", "dslam": "DSLAM-B", "alarm": "SW_UPDATE", "detail": "Scheduled firmware upgrade started"},
+          {"time": "2026-10-28 03:45", "dslam": "DSLAM-B", "alarm": "SW_CRASH", "detail": "Unexpected crash after upgrade"},
+          {"time": "2026-10-28 04:10", "dslam": "DSLAM-B", "alarm": "RESTART", "detail": "Automatic restart after crash"}
+        ],
+        "tickets": [
+          {"time": "2026-10-28 18:50", "line_id": "L0039", "category": "pomaly", "text": "Po noci s aktualizáciou je pripojenie pomalé"},
+          {"time": "2026-10-29 18:55", "line_id": "L0061", "category": "pomaly", "text": "Problém s prenosom po aktualizácii DSLAM-B"},
+          {"time": "2026-10-30 18:45", "line_id": "L0108", "category": "pomaly", "text": "Pomalé spojenie po znovuštarte DSLAM-u"}
+        ],
+        "city_works": [
+          {"date": "2026-10-27", "street": "Školská", "description": "Monitorovanie porúch po softvérovej aktualizácii DSLAM-B"}
+        ]
+      }
+    },
+    {
+      "id": "B1",
+      "scenario": "B",
+      "intends_to_suggest": "Power outage at site BA-012 causing loss of sync and dropped calls",
+      "rows": {
+        "oss_alarms": [
+          {"time": "2026-10-18 07:45", "site": "BA-012", "alarm": "POWER_LOSS", "detail": "Main power source lost"},
+          {"time": "2026-10-18 07:50", "site": "BA-012", "alarm": "SYNC_FAIL", "detail": "Clock synchronization failed due to power loss"}
+        ],
+        "tickets": [
+          {"time": "2026-10-18 08:10", "line_id": "L0005", "category": "vypadok", "text": "Hlasovanie na BA-012 zlyhalo po výpadku napájania"},
+          {"time": "2026-10-19 08:15", "line_id": "L0012", "category": "vypadok", "text": "Opäť prerušené hovory po výpadku elektriny"}
+        ],
+        "permits": [
+          {"date": "2026-10-17", "site": "BA-012", "description": "Dočasné povolenie na použitie generátora"}
+        ]
+      }
+    },
+    {
+      "id": "B2",
+      "scenario": "B",
+      "intends_to_suggest": "Software bug introduced in recent OTA update causing time sync errors",
+      "rows": {
+        "oss_alarms": [
+          {"time": "2026-10-20 02:30", "site": "BA-012", "alarm": "SW_UPDATE", "detail": "OTA firmware update applied"},
+          {"time": "2026-10-20 02:45", "site": "BA-012", "alarm": "TIME_DRIFT", "detail": "Clock drift detected after update"}
+        ],
+        "change_log": [
+          {"time": "2026-10-20 02:00", "site": "BA-012", "change": "Applied version 5.3.1 OTA"},
+          {"time": "2026-10-20 03:10", "site": "BA-012", "change": "Reverted to previous version due to sync issues"}
+        ],
+        "tickets": [
+          {"time": "2026-10-21 09:00", "line_id": "L0009", "category": "vypadok", "text": "Hovory padajú po OTA aktualizácii na BA-012"}
+        ]
+      }
+    },
+    {
+      "id": "B3",
+      "scenario": "B",
+      "intends_to_suggest": "Interference from nearby construction equipment causing RF degradation",
+      "rows": {
+        "city_works": [
+          {"date": "2026-10-22", "street": "Hlavná", "description": "Stavebné práce s veľkými vibračnými strojmi blízko BA-012"},
+          {"date": "2026-10-23", "street": "Hlavná", "description": "Dočasné testovanie rušenia RF"}
+        ],
+        "oss_alarms": [
+          {"time": "2026-10-22 14:20", "site": "BA-012", "alarm": "RF_INTERF", "detail": "Elevated interference levels detected"},
+          {"time": "2026-10-23 14:25", "site": "BA-012", "alarm": "SNR_DROP", "detail": "Signal-to-noise ratio dropped below threshold"}
+        ],
+        "tickets": [
+          {"time": "2026-10-22 15:00", "line_id": "L0015", "category": "vypadok", "text": "Hovory padajú počas stavebných prác"},
+          {"time": "2026-10-23 15:05", "line_id": "L0022", "category": "vypadok", "text": "Nedostupnosť siete pri voľných dňoch"}
+        ]
+      }
+    },
+    {
+      "id": "B4",
+      "scenario": "B",
+      "intends_to_suggest": "Overloaded backhaul link leading to call drops during peak hours",
+      "rows": {
+        "oss_alarms": [
+          {"time": "2026-10-24 17:55", "site": "BA-012", "alarm": "BACKHAUL_UTIL", "detail": "Utilization > 95%"},
+          {"time": "2026-10-24 18:00", "site": "BA-012", "alarm": "CONN_DROP", "detail": "Increased call drop rate observed"}
+        ],
+        "change_log": [
+          {"time": "2026-10-24 08:00", "site": "BA-010", "change": "Added extra capacity to neighboring site"},
+          {"time": "2026-10-24 09:30", "site": "BA-012", "change": "No capacity change recorded"}
+        ],
+        "tickets": [
+          {"time": "2026-10-24 18:05", "line_id": "L0003", "category": "vypadok", "text": "Hovory padajú po 18:00, pravdepodobne preťaženie siete"},
+          {"time": "2026-10-25 18:10", "line_id": "L0010", "category": "vypadok", "text": "Opäť výpadky počas špičky"}
+        ]
+      }
+    },
+    {
+      "id": "B5",
+      "scenario": "B",
+      "intends_to_suggest": "Faulty GPS antenna hardware causing synchronization loss",
+      "rows": {
+        "oss_alarms": [
+          {"time": "2026-10-26 06:30", "site": "BA-012", "alarm": "GPS_LOST", "detail": "No GPS lock for 15 minutes"},
+          {"time": "2026-10-26 06:35", "site": "BA-012", "alarm": "TIME_SYNC_ERR", "detail": "Timing error exceeds threshold"}
+        ],
+        "change_log": [
+          {"time": "2026-10-25 14:00", "site": "BA-012", "change": "Routine antenna inspection performed"},
+          {"time": "2026-10-26 07:00", "site": "BA-012", "change": "Replaced GPS antenna module"}
+        ],
+        "tickets": [
+          {"time": "2026-10-26 08:00", "line_id": "L0017", "category": "vypadok", "text": "Poškodená GPS anténa spôsobuje výpadky hovoru"},
+          {"time": "2026-10-27 08:10", "line_id": "L0025", "category": "vypadok", "text": "Stále problémy s časovou synchronizáciou"}
+        ]
+      }
+    },
+    {
+      "id": "B6",
+      "scenario": "B",
+      "intends_to_suggest": "Unauthorized firmware modification at site BA-012 leading to instability",
+      "rows": {
+        "oss_alarms": [
+          {"time": "2026-10-28 11:20", "site": "BA-012", "alarm": "UNAUTH_MOD", "detail": "Detected non‑standard firmware signature"},
+          {"time": "2026-10-28 11:30", "site": "BA-012", "alarm": "SYS_UNSTABLE", "detail": "System instability after unauthorized change"}
+        ],
+        "change_log": [
+          {"time": "2026-10-28 10:45", "site": "BA-012", "change": "Manual firmware flash by third‑party contractor"},
+          {"time": "2026-10-28 12:00", "site": "BA-012", "change": "Rollback to certified firmware"}
+        ],
+        "permits": [
+          {"date": "2026-10-27", "site": "BA-012", "description": "Povolenie na externý zásah na zariadení"},
+          {"date": "2026-10-28", "site": "BA-012", "description": "Zrušenie povolenia po odhalených nezrovnalostiach"}
+        ]
+      }
+    }
+  ]
+}

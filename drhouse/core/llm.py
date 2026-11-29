@@ -17,6 +17,36 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL = "gpt-oss-120b"
+DEFAULT_TIMEOUT = 90.0
+DEFAULT_MAX_RETRIES = 2
+DEFAULT_INTERACTIVE_TIMEOUT = 8.0
+DEFAULT_INTERACTIVE_RETRIES = 0
+
+
+def _env_number(name: str, default: float, cast=float):
+    try:
+        return cast(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return cast(default)
+
+
+def request_timeout() -> float:
+    """Timeout for normal/benchmark calls; keeps the historic 90 s default."""
+    return _env_number("PERUN_TIMEOUT", DEFAULT_TIMEOUT)
+
+
+def request_retries() -> int:
+    return max(0, _env_number("PERUN_MAX_RETRIES", DEFAULT_MAX_RETRIES, int))
+
+
+def interactive_timeout() -> float:
+    """Short timeout for calls a person is waiting on (web buttons)."""
+    return max(0.1, _env_number("PERUN_INTERACTIVE_TIMEOUT", DEFAULT_INTERACTIVE_TIMEOUT))
+
+
+def interactive_retries() -> int:
+    """Interactive calls do not retry: offline must fail fast."""
+    return max(0, _env_number("PERUN_INTERACTIVE_RETRIES", DEFAULT_INTERACTIVE_RETRIES, int))
 
 
 def _load_env() -> None:
@@ -36,7 +66,10 @@ def client():
         return None
     from openai import OpenAI
 
-    return OpenAI(base_url=os.environ["PERUN_BASE_URL"], api_key=os.environ["PERUN_API_KEY"], timeout=90)
+    options = {"base_url": os.environ["PERUN_BASE_URL"], "api_key": os.environ["PERUN_API_KEY"], "timeout": request_timeout()}
+    if "PERUN_MAX_RETRIES" in os.environ:  # keep the SDK default unless configured
+        options["max_retries"] = request_retries()
+    return OpenAI(**options)
 
 
 def available() -> bool:
@@ -48,12 +81,25 @@ def model() -> str:
     return os.environ.get("PERUN_MODEL", DEFAULT_MODEL)
 
 
-def chat(messages: list[dict[str, str]], max_tokens: int = 1200, temperature: float = 0.2, model_name: str | None = None) -> str:
+def chat(messages: list[dict[str, str]], max_tokens: int = 1200, temperature: float = 0.2, model_name: str | None = None,
+         timeout: float | None = None, retries: int | None = None) -> str:
     c = client()
     if c is None:
         raise RuntimeError("LLM not configured (perun.env missing)")
-    r = c.chat.completions.create(model=model_name or model(), messages=messages, max_tokens=max_tokens, temperature=temperature)
+    if retries is not None and callable(getattr(c, "with_options", None)):
+        c = c.with_options(max_retries=max(0, int(retries)))
+    options = {"timeout": float(timeout)} if timeout is not None else {}
+    r = c.chat.completions.create(model=model_name or model(), messages=messages, max_tokens=max_tokens,
+                                  temperature=temperature, **options)
     return (r.choices[0].message.content or "").strip()
+
+
+def interactive_chat(messages: list[dict[str, str]], max_tokens: int = 1200, temperature: float = 0.2,
+                     model_name: str | None = None) -> str:
+    """Short, single-attempt call for a person waiting on the result."""
+    return chat(messages, max_tokens=max_tokens, temperature=temperature, model_name=model_name,
+                timeout=interactive_timeout(), retries=interactive_retries())
+
 
 
 # --------------------------------------------------------------------------- baseline

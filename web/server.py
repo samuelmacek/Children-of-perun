@@ -55,6 +55,20 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
                 return
+            if url.path == '/api/fieldwork':
+                from web.fieldwork import fieldwork
+                q = parse_qs(url.query)
+                status, result = fieldwork(q.get('place', [''])[0], q.get('work', [''])[0])
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+                return
+            if url.path == '/api/briefing':
+                from web.briefing import briefing
+                q = parse_qs(url.query)
+                result = briefing(q.get('situation', ['a7'])[0], q.get('step', ['0'])[0], q.get('disabled', []) if 'configured' in q or 'disabled' in q else None)
+                body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
+                self.send_response(200); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
+                return
             if url.path == '/api/triage':
                 status, result = triage.overview(self.headers)
                 body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
@@ -65,7 +79,11 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.dumps(result, ensure_ascii=False, allow_nan=False).encode()
                 self.send_response(status); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
                 return
-            if url.path == '/api/external-sources/status' or (url.path.startswith('/api/incidents/') and url.path.endswith('/external-evidence')):
+            if url.path == '/api/realdata':
+                from web.realdata import realdata
+                data = realdata(parse_qs(url.query).get('situation', [''])[0])
+                body = json.dumps(data, ensure_ascii=False, allow_nan=False).encode(); content = 'application/json; charset=utf-8'
+            elif url.path == '/api/external-sources/status' or (url.path.startswith('/api/incidents/') and url.path.endswith('/external-evidence')):
                 from web import external_api
                 if url.path == '/api/external-sources/status':
                     data = external_api.sources_status()
@@ -131,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = p.read_bytes(); content = mimetypes.guess_type(p.name)[0] or 'application/octet-stream'
                 if p == STATIC / 'index.html':
                     body = body.replace(b'{{PRODUCT_NAME}}', html.escape(PRODUCT_NAME).encode('utf-8'))
-            self.send_response(200); self.send_header('Content-Type', content); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.end_headers(); self.wfile.write(body)
+            self.send_response(200); self.send_header('Content-Type', content); self.send_header('Content-Length', str(len(body))); self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body)
         except (ValueError, TypeError, KeyError):
             self.send_error(400, 'Invalid request')
 

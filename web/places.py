@@ -9,10 +9,13 @@ import json
 import math
 import os
 import re
+import socket
+import time
 import unicodedata
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -30,6 +33,15 @@ NOMINATIM = 'https://nominatim.openstreetmap.org/search'
 OVERPASS = ('https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter')
 INFRA_RADIUS_M = 3000
 FIELDS = ('id', 'name', 'kind', 'district', 'region', 'lat', 'lon', 'population', 'parent')
+# Interactive timeouts stay short: a demo must not sit on a dead link. The national
+# layer is a deliberate bulk download and keeps its own, longer budget.
+NOMINATIM_TIMEOUT = float(os.environ.get('NEXUS_NOMINATIM_TIMEOUT') or 10)
+OVERPASS_TIMEOUT = float(os.environ.get('NEXUS_OVERPASS_TIMEOUT') or 20)
+NETWORK_TIMEOUT = float(os.environ.get('NEXUS_NETWORK_TIMEOUT') or 90)
+# After a network-level failure the same service is not retried for a while, so
+# clicking around an offline map fails fast instead of waiting again.
+FAILURE_COOLDOWN = float(os.environ.get('NEXUS_EXTERNAL_COOLDOWN') or 45)
+_failed_until: dict[str, tuple[float, str]] = {}
 
 
 class BadTime(Exception):
@@ -38,6 +50,10 @@ class BadTime(Exception):
 
 class Unavailable(Exception):
     """An external service did not answer; the caller says so instead of inventing data."""
+
+    def __init__(self, message, kind='unknown'):
+        super().__init__(message)
+        self.kind = kind  # "network" | "timeout" | "http" | "invalid" | "unknown"
 
 
 def fold(text):
@@ -80,13 +96,26 @@ def get(identifier):
     raise ValueError('Unknown place')
 
 
-def _fetch(url, data=None, timeout=45):
+def _fetch(url, data=None, timeout=None, service='external'):
+    """Fetch JSON. A recent network failure for the service fails fast (see FAILURE_COOLDOWN)."""
+    now = time.monotonic()
+    failed = _failed_until.get(service)
+    if failed and now < failed[0]:
+        raise Unavailable(f'{service} was unreachable a moment ago: {failed[1]}', kind='network')
     try:
         request = Request(url, data=urlencode(data).encode() if data else None, headers=AGENT)
-        with urlopen(request, timeout=timeout, context=tls_context()) as response:
+        with urlopen(request, timeout=timeout or NOMINATIM_TIMEOUT, context=tls_context()) as response:
             return json.load(response)
-    except (OSError, ValueError) as exc:
-        raise Unavailable(str(exc)) from exc
+    except HTTPError as exc:
+        raise Unavailable(f'HTTP {exc.code}', kind='http') from exc
+    except (socket.timeout, TimeoutError) as exc:
+        _failed_until[service] = (time.monotonic() + FAILURE_COOLDOWN, str(exc))
+        raise Unavailable(str(exc), kind='timeout') from exc
+    except (URLError, OSError) as exc:
+        _failed_until[service] = (time.monotonic() + FAILURE_COOLDOWN, str(exc))
+        raise Unavailable(str(exc), kind='network') from exc
+    except ValueError as exc:  # invalid JSON
+        raise Unavailable(str(exc), kind='invalid') from exc
 
 
 def distance_km(lat1, lon1, lat2, lon2):
@@ -129,7 +158,7 @@ def _boundary(place):
     query = ', '.join(x for x in (place['name'], context, 'Slovensko') if x)
     url = NOMINATIM + '?' + urlencode({'q': query, 'format': 'jsonv2', 'polygon_geojson': 1,
                                        'polygon_threshold': 0.0004, 'limit': 5, 'countrycodes': 'sk'})
-    for item in _fetch(url, timeout=25):
+    for item in _fetch(url, timeout=NOMINATIM_TIMEOUT, service='nominatim'):
         shape = item.get('geojson', {})
         # Reject a namesake elsewhere in the country.
         if distance_km(place['lat'], place['lon'], float(item['lat']), float(item['lon'])) > 15:
@@ -154,10 +183,11 @@ def boundary(identifier):
     return result
 
 
-def _overpass(query, timeout=45):
+def _overpass(query, timeout=OVERPASS_TIMEOUT):
     for attempt, url in enumerate(OVERPASS):
         try:
-            return _fetch(url, {'data': query}, timeout)
+            # Cooldown is per mirror, so one dead mirror never blocks the other.
+            return _fetch(url, {'data': query}, timeout, service='overpass:' + url)
         except Unavailable:
             if attempt == len(OVERPASS) - 1:
                 raise
@@ -245,7 +275,7 @@ def country():
         return json.loads(cached.read_text(encoding='utf-8'))
     url = NOMINATIM + '?' + urlencode({'country': 'Slovakia', 'format': 'jsonv2', 'polygon_geojson': 1,
                                        'polygon_threshold': 0.0008, 'limit': 1})
-    found = _fetch(url, timeout=25)
+    found = _fetch(url, timeout=NOMINATIM_TIMEOUT, service='nominatim')
     shape = found[0].get('geojson', {}) if found else {}
     if shape.get('type') == 'Polygon':
         rings = [shape['coordinates'][0]]
@@ -264,7 +294,7 @@ def country():
 def network(layer):
     """Nationwide masts, substations or power lines from OpenStreetMap, cached after the first download."""
     try:
-        return netlayers.national(layer, lambda query: _overpass(query, 120), CACHE)
+        return netlayers.national(layer, lambda query: _overpass(query, NETWORK_TIMEOUT), CACHE)
     except netlayers.Unavailable as exc:
         raise Unavailable(str(exc)) from exc
 

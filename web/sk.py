@@ -305,7 +305,7 @@ ANCHOR_CHANGED = (
     '{k} rozhodujúce zistenia vyvrátili prvý dojem',
     '{k} rozhodujúce zistenia vyvrátili prvý dojem',
 )
-ANCHOR_STOOD = 'Prvý dojem obstál vo všetkých rozhodujúcich testoch'
+ANCHOR_STOOD = 'Prvý dojem zostal na čele. To samo ho ešte nepotvrdzuje'
 ANCHOR_WARNINGS = {
     'HIGH': 'Prvý dojem stál najmä na tom, že je táto príčina bežná',
     'MEDIUM': 'Prvý dojem vyvrátili dôkazy',

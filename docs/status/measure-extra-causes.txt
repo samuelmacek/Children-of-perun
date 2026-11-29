@@ -1,0 +1,95 @@
+Additional true causes: independent simulation measurement
+
+The author could see the KB: this is not a blinded or independent design of the
+hypothesis space. Cause IDs were selected from existing hypotheses; mechanisms
+were specified in generator comments before measurement, without using KB
+probabilities or diagnosis outcomes to choose signal parameters. These are still
+synthetic data based on the original simulators, not evidence of field accuracy.
+The measurement uses the working tree as found, including pre-existing uncommitted
+engine and web changes; it is not a measurement of a pristine revision.
+
+Mechanisms: rain and six-hour drying at a street cable joint; a single defective
+DSLAM card; one defective sector radio affecting both bands. Base noise, source
+loss, missing values, unrelated alarms/changes/works, background tickets, and
+misleading initial traffic interpretation are retained. Line and radio symptoms
+and fault-related tickets replace the original hidden cause. The LED works and
+crane permit remain distractors, not causes. Noise changes row loss and
+background/duplicates as in the base generators; it is not sensor calibration.
+
+Protocol: 50 distinct fresh randomly sampled seeds per cause and noise setting;
+seed lists and all outcome counts follow below. The sets are independently
+sampled for each condition, so comparisons are not paired. Each raw dataset is
+cleaned with the normal loader, then substituted at the dataset boundary of
+web.api.investigate(case, 999, (), 'hidden', seed, 'all'). All engine, report,
+source selection and adapter scoring logic runs unchanged. Like web.simulate,
+confirmed means status DIAGNOSED and leader != unknown; correct compares leader
+with truth; first impression compares the localized first-round leader with the
+localized true cause. Unconfirmed results are split by leader correctness.
+Status-reason counts are non-exclusive, because a result may give several.
+Wrong confirmations are described by the mistaken leader; a DIAGNOSED status
+reason itself does not explain why that conclusion was wrong.
+
+Post-measurement fix: initial fault ticket text inherited phrases asserting an
+evening pattern, although these faults are generated at other hours. Replaced
+only those fault-related text templates with time-neutral descriptions; no
+physical signal, parameter, or diagnosis logic changed. Initial measurement was
+stopped while its fifth group was in progress; four completed groups, including
+their seeds and failures, are reproduced below. A fresh complete measurement on
+the corrected generator follows. No other generator changes after measurement.
+
+INITIAL PARTIAL MEASUREMENT (before ticket-text fix)
+water_ingress noise=0.3 seeds=[724415, 400576, 894308, 637734, 559903, 172031, 376355, 202206, 517449, 284020, 630238, 626697, 755604, 550470, 625344, 718034, 592263, 29989, 706600, 259162, 764626, 770285, 791700, 187927, 565585, 630575, 437952, 539842, 152612, 544351, 530237, 228900, 267986, 720997, 17104, 370776, 177575, 84118, 33612, 371411, 600360, 678517, 329768, 484147, 283245, 37092, 860507, 125730, 60120, 881355]
+  counts={'not confirmed, leader incorrect': 32, 'first correct': 0, 'confirmed correct': 16, 'confirmed WRONG': 1, 'not confirmed, leader correct': 1}
+  failure leaders/status={('not confirmed, leader incorrect', 'congestion', 'UNDETERMINED'): 18, ('not confirmed, leader incorrect', 'card_fault', 'UNDETERMINED'): 14, ('confirmed WRONG', 'card_fault', 'DIAGNOSED'): 1, ('not confirmed, leader correct', 'water_ingress', 'UNDETERMINED'): 1}
+water_ingress noise=0.9 seeds=[67425, 83787, 330288, 385204, 640818, 618363, 137871, 627569, 724399, 802599, 409815, 890668, 176693, 244963, 180956, 156219, 513061, 597820, 631668, 670445, 838978, 50936, 89435, 815818, 178005, 125143, 703282, 228689, 629129, 428148, 292901, 74292, 870633, 463187, 13468, 893344, 521523, 466708, 590073, 88176, 802911, 23229, 675231, 625373, 27190, 650558, 133285, 335833, 759811, 76791]
+  counts={'not confirmed, leader correct': 2, 'first correct': 0, 'not confirmed, leader incorrect': 35, 'confirmed correct': 11, 'confirmed WRONG': 2}
+  failure leaders/status={('not confirmed, leader correct', 'water_ingress', 'UNDETERMINED'): 2, ('not confirmed, leader incorrect', 'card_fault', 'UNDETERMINED'): 9, ('not confirmed, leader incorrect', 'congestion', 'UNDETERMINED'): 26, ('confirmed WRONG', 'card_fault', 'DIAGNOSED'): 1, ('confirmed WRONG', 'rein_led', 'DIAGNOSED'): 1}
+card_fault noise=0.3 seeds=[789061, 580072, 417262, 288195, 658138, 710102, 770624, 31551, 377754, 550175, 106693, 214762, 824889, 577322, 899863, 418939, 346114, 80678, 767193, 285088, 16767, 402003, 34570, 66385, 584549, 192707, 891873, 148662, 866799, 67181, 278677, 521798, 492929, 32835, 870985, 718318, 799472, 405160, 850730, 325780, 240106, 350571, 416177, 176447, 148377, 245103, 692625, 332931, 804901, 230557]
+  counts={'confirmed correct': 13, 'first correct': 0, 'not confirmed, leader correct': 37}
+  failure leaders/status={('not confirmed, leader correct', 'card_fault', 'UNDETERMINED'): 37}
+card_fault noise=0.9 seeds=[381326, 617195, 429553, 292222, 637755, 268798, 38736, 830415, 363227, 118512, 604781, 678636, 265883, 558892, 282583, 32286, 542367, 613121, 810557, 478378, 192790, 82269, 555876, 450350, 591036, 526021, 756372, 766170, 676267, 204210, 501604, 42030, 667783, 577520, 27525, 574148, 144487, 343234, 647015, 117108, 254594, 317283, 453393, 516209, 795213, 38888, 353388, 755011, 710721, 537066]
+  counts={'not confirmed, leader correct': 24, 'first correct': 0, 'confirmed correct': 26}
+  failure leaders/status={('not confirmed, leader correct', 'card_fault', 'UNDETERMINED'): 24}
+
+FINAL MEASUREMENT (after ticket-text fix)
+water_ingress noise=0.3 seeds=[806718, 730681, 436881, 859283, 18971, 561500, 527840, 890585, 569715, 216716, 285888, 702874, 283763, 405366, 520277, 809626, 295362, 826669, 488113, 535302, 661609, 889045, 438301, 21119, 267769, 117221, 304554, 374982, 584880, 375033, 341416, 391803, 414561, 827457, 509866, 374205, 293651, 66470, 643422, 844287, 123143, 209886, 626194, 116476, 452387, 206006, 241493, 189993, 130448, 414631]
+  counts={'not confirmed, leader incorrect': 26, 'first correct': 0, 'confirmed correct': 16, 'confirmed WRONG': 2, 'not confirmed, leader correct': 6}
+  failure leaders/status={('not confirmed, leader incorrect', 'card_fault', 'UNDETERMINED'): 6, ('not confirmed, leader incorrect', 'congestion', 'UNDETERMINED'): 20, ('confirmed WRONG', 'card_fault', 'DIAGNOSED'): 2, ('not confirmed, leader correct', 'water_ingress', 'UNDETERMINED'): 6}
+  failure status reasons={'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 15, 'Zistené silné rozpory (2 ≥ 2).': 1, 'Rozdiel v dôkazoch medzi vedúcou hypotézou a jej najbližším rivalom je príliš malý.': 7, 'Poistka proti neznámej príčine zlyhala (kľúčové predpovede alebo podporný zdroj).': 20, 'Chýbajúce alebo nedostupné merania by mohli zmeniť vedúcu hypotézu.': 16, 'Test pozorovania zlyhal a jeho výsledok by mohol zmeniť vedúci záver.': 16, 'Jeden silný rozpor a nedostatok potvrdených kľúčových predpovedí.': 3, 'Zaznamenaná možná druhá príčina; dôkazy nestačia na jej potvrdenie.': 2, 'Všetky kontroly prešli; diagnóza je spoľahlivá.': 2}
+water_ingress noise=0.9 seeds=[291107, 140427, 500826, 392592, 173041, 571745, 536357, 483237, 791503, 842801, 549392, 588569, 142037, 94749, 701044, 673508, 880588, 646730, 428146, 679092, 636187, 216258, 449573, 531266, 612255, 99718, 61104, 606589, 381193, 901333, 494827, 354065, 397059, 370732, 236413, 154959, 496657, 465895, 101459, 67813, 75138, 614474, 906717, 53005, 776370, 667659, 431671, 645939, 568312, 452816]
+  counts={'confirmed correct': 11, 'first correct': 0, 'not confirmed, leader incorrect': 36, 'confirmed WRONG': 1, 'not confirmed, leader correct': 2}
+  failure leaders/status={('not confirmed, leader incorrect', 'congestion', 'UNDETERMINED'): 31, ('not confirmed, leader incorrect', 'card_fault', 'UNDETERMINED'): 4, ('not confirmed, leader incorrect', 'rein_led', 'UNDETERMINED'): 1, ('confirmed WRONG', 'rein_led', 'DIAGNOSED'): 1, ('not confirmed, leader correct', 'water_ingress', 'UNDETERMINED'): 2}
+  failure status reasons={'Jeden silný rozpor a nedostatok potvrdených kľúčových predpovedí.': 23, 'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 32, 'Poistka proti neznámej príčine zlyhala (kľúčové predpovede alebo podporný zdroj).': 32, 'Zistené silné rozpory (2 ≥ 2).': 6, 'Chýbajúce alebo nedostupné merania by mohli zmeniť vedúcu hypotézu.': 2, 'Test pozorovania zlyhal a jeho výsledok by mohol zmeniť vedúci záver.': 2, 'Rozdiel v dôkazoch medzi vedúcou hypotézou a jej najbližším rivalom je príliš malý.': 9, 'Zaznamenaná možná druhá príčina; dôkazy nestačia na jej potvrdenie.': 1, 'Všetky kontroly prešli; diagnóza je spoľahlivá.': 1, 'Možná druhá príčina; dôkazy nestačia na tvrdenie, že ide o dve príčiny.': 1}
+card_fault noise=0.3 seeds=[509393, 891486, 149384, 322156, 344104, 372576, 643203, 347842, 450991, 630208, 572737, 340672, 333291, 898062, 334409, 856951, 774312, 171360, 571222, 897861, 89219, 909890, 786637, 708239, 143639, 561883, 875886, 869145, 70552, 94353, 688842, 154700, 329019, 542135, 743722, 315996, 242024, 469712, 407542, 504377, 202991, 46266, 101871, 337371, 427626, 726799, 276563, 475965, 683972, 439884]
+  counts={'not confirmed, leader correct': 37, 'first correct': 0, 'confirmed correct': 13}
+  failure leaders/status={('not confirmed, leader correct', 'card_fault', 'UNDETERMINED'): 37}
+  failure status reasons={'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 37}
+card_fault noise=0.9 seeds=[37425, 184313, 377208, 679090, 833968, 395012, 206035, 906875, 15018, 11082, 572530, 443602, 709265, 727141, 321937, 708613, 777990, 753647, 643924, 34602, 776731, 497783, 716715, 69210, 93867, 399149, 462442, 422229, 871146, 91908, 24132, 578657, 399613, 417095, 820263, 10327, 66659, 841173, 829414, 310454, 62033, 615874, 76121, 872227, 649496, 385380, 211993, 661757, 699519, 459738]
+  counts={'confirmed correct': 31, 'first correct': 0, 'not confirmed, leader correct': 19}
+  failure leaders/status={('not confirmed, leader correct', 'card_fault', 'UNDETERMINED'): 19}
+  failure status reasons={'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 19}
+hw_fault noise=0.3 seeds=[385732, 880844, 678214, 560616, 36700, 593572, 832340, 464377, 659003, 687804, 693849, 391718, 808257, 156858, 442031, 879691, 889305, 218033, 101503, 289455, 176136, 193007, 530976, 732642, 905426, 880358, 35900, 490573, 205144, 168920, 651019, 868225, 687065, 97093, 350468, 717654, 606265, 795602, 750001, 442990, 847527, 21482, 480435, 174014, 631595, 414961, 552105, 798165, 764968, 394569]
+  counts={'not confirmed, leader incorrect': 50, 'first correct': 0}
+  failure leaders/status={('not confirmed, leader incorrect', 'commuter_load', 'UNDETERMINED'): 50}
+  failure status reasons={'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 34, 'Poistka proti neznámej príčine zlyhala (kľúčové predpovede alebo podporný zdroj).': 50, 'Rozdiel v dôkazoch medzi vedúcou hypotézou a jej najbližším rivalom je príliš malý.': 5}
+hw_fault noise=0.9 seeds=[162477, 468518, 330007, 629924, 768299, 482021, 506069, 491461, 89118, 876163, 698633, 830042, 491676, 336969, 704199, 730354, 811535, 284879, 906157, 235133, 788947, 840172, 146327, 776828, 291788, 192710, 360679, 157347, 518668, 392694, 672785, 81458, 118072, 869853, 765464, 661672, 496236, 414647, 59402, 530379, 677542, 791940, 580697, 491150, 634370, 204908, 724109, 564390, 344205, 472115]
+  counts={'not confirmed, leader incorrect': 50, 'first correct': 0}
+  failure leaders/status={('not confirmed, leader incorrect', 'commuter_load', 'UNDETERMINED'): 50}
+  failure status reasons={'Poistka proti predsudku: vedúca hypotéza vedie len vďaka východiskovej pravdepodobnosti.': 35, 'Rozdiel v dôkazoch medzi vedúcou hypotézou a jej najbližším rivalom je príliš malý.': 3, 'Poistka proti neznámej príčine zlyhala (kľúčové predpovede alebo podporný zdroj).': 50, 'Jeden silný rozpor a nedostatok potvrdených kľúčových predpovedí.': 4}
+
+MOST COMMON FAILURE REASONS (counts can overlap)
+water_ingress 0.3: unknown-cause guard failed in 20/34 failures; the most
+  common wrong unconfirmed leader was congestion (20). Two wrong confirmations
+  were card_fault.
+water_ingress 0.9: unknown-cause guard failed and prior-bias guard triggered,
+  each in 32/39 failures; congestion led 31 unconfirmed failures. One wrong
+  confirmation was rein_led.
+card_fault 0.3: prior-bias guard triggered in all 37 failures, despite the
+  correct leader. 0.9: same guard in all 19 failures, also with correct leader.
+hw_fault 0.3 and 0.9: unknown-cause guard failed in all 50 failures per group;
+  commuter_load was the unconfirmed leader in all cases.
+These are engine-reported guards and observed leaders, not proven physical
+explanations for the engine's decisions.
+
+Validation: ~/dr-house/team/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_extra_causes.py
+6 passed. Variants are standalone; the app registry was not changed.

@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from typing import List, Dict, Any
 
+from .evidence import aggregate_log_likelihood
+
 def anchoring_report(eng, inv, top: int = 3) -> dict:
     """Generate an anchoring‑meter report for a finished investigation.
 
@@ -54,8 +56,9 @@ def anchoring_report(eng, inv, top: int = 3) -> dict:
 
     log_evidence: Dict[str, float] = {}
     for h in eng.hyps:
-        total = sum(log_likelihood(h, m) for m in measured_all)
-        log_evidence[h] = total
+        # same correlated-evidence tempering as the posterior, so both numbers agree
+        log_evidence[h] = (aggregate_log_likelihood(eng, h, measured_all) if eng.temper
+                           else sum(log_likelihood(h, m) for m in measured_all))
 
     # evidence multiplier
     mean_log_evidence = (
@@ -90,7 +93,8 @@ def anchoring_report(eng, inv, top: int = 3) -> dict:
 
     log_evidence0: Dict[str, float] = {}
     for h in eng.hyps:
-        log_evidence0[h] = sum(log_likelihood(h, m) for m in round0_measured)
+        log_evidence0[h] = (aggregate_log_likelihood(eng, h, round0_measured) if eng.temper
+                            else sum(log_likelihood(h, m) for m in round0_measured))
 
     if final != first_impression:
         prior_part0 = math.log(
@@ -199,7 +203,7 @@ def anchoring_report(eng, inv, top: int = 3) -> dict:
         "why": (
             f"{len(why_changed)} discriminating observations contradicted the initial anchor"
             if changed
-            else "The first impression survived every discriminating test"
+            else "The first impression stayed in the lead; that alone does not confirm it"
         ),
         "bias_warning": (
             "Initial leader was driven mainly by prior/base rate"
